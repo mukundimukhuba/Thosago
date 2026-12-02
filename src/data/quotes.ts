@@ -60,3 +60,47 @@ export function formatPrice(symbol: string, value: number) {
 export function normalizeSymbolInput(raw: string) {
   return raw.trim().toUpperCase().replace(/[^A-Z0-9.]/g, '')
 }
+
+export type SelectedSymbolConfig = {
+  symbol: string
+  /** Number of trades / positions to open for this symbol. */
+  trades: number
+  /** Lot size, e.g. 0.01 */
+  lotsize: number
+}
+
+const SELECTED_KEY = 'cyber-pulse-selected-quotes-v1'
+
+const DEFAULT_SELECTED: SelectedSymbolConfig[] = [
+  { symbol: 'XAUUSD', trades: 1, lotsize: 0.01 },
+]
+
+export function loadSelectedSymbols(): SelectedSymbolConfig[] {
+  try {
+    const raw = localStorage.getItem(SELECTED_KEY)
+    if (!raw) return DEFAULT_SELECTED.map((r) => ({ ...r }))
+    const parsed = JSON.parse(raw) as SelectedSymbolConfig[]
+    if (!Array.isArray(parsed) || parsed.length === 0) {
+      return DEFAULT_SELECTED.map((r) => ({ ...r }))
+    }
+    return parsed
+      .map((row) => ({
+        symbol: normalizeSymbolInput(String(row.symbol ?? '')).replace(/\./g, ''),
+        trades: Math.max(1, Math.min(100, Math.round(Number(row.trades) || 1))),
+        lotsize: Math.max(0.01, Math.min(100, Number(row.lotsize) || 0.01)),
+      }))
+      .filter((row) => row.symbol.length >= 4)
+  } catch {
+    return DEFAULT_SELECTED.map((r) => ({ ...r }))
+  }
+}
+
+export function saveSelectedSymbols(rows: SelectedSymbolConfig[]) {
+  localStorage.setItem(SELECTED_KEY, JSON.stringify(rows))
+}
+
+export function formatLotsize(value: number) {
+  const n = Number(value)
+  if (!Number.isFinite(n)) return '0.01'
+  return Number(n.toFixed(2)).toString()
+}

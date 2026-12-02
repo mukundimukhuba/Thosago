@@ -14,6 +14,11 @@ import { HomeScreen } from './screens/HomeScreen'
 import { MetaTraderScreen } from './screens/MetaTraderScreen'
 import { PortalAuthScreen } from './screens/PortalAuthScreen'
 import { PortalScreen } from './screens/PortalScreen'
+import {
+  loadSelectedSymbols,
+  saveSelectedSymbols,
+  type SelectedSymbolConfig,
+} from './data/quotes'
 import { QuotesScreen } from './screens/QuotesScreen'
 import { SettingsScreen } from './screens/SettingsScreen'
 import { SignupScreen } from './screens/SignupScreen'
@@ -35,7 +40,9 @@ export default function App() {
   const [tab, setTab] = useState<TabId>('home')
   const [shellEl, setShellEl] = useState<HTMLDivElement | null>(null)
   const [quotesOpen, setQuotesOpen] = useState(false)
-  const [selectedSymbols, setSelectedSymbols] = useState<string[]>(['XAUUSD'])
+  const [selectedSymbols, setSelectedSymbols] = useState<SelectedSymbolConfig[]>(() =>
+    typeof window !== 'undefined' ? loadSelectedSymbols() : [{ symbol: 'XAUUSD', trades: 1, lotsize: 0.01 }],
+  )
   const [brokerSession, setBrokerSession] = useState<BrokerSession | null>(null)
   const [accentId, setAccentId] = useState<AccentId>('crimson')
   const [route, setRoute] = useState<HashRoute>(() =>
@@ -73,8 +80,18 @@ export default function App() {
     return () => window.removeEventListener('hashchange', onHash)
   }, [])
 
+  function setSelectedAndPersist(rows: SelectedSymbolConfig[]) {
+    setSelectedSymbols(rows)
+    saveSelectedSymbols(rows)
+  }
+
   function openQuotes(symbol: string) {
-    setSelectedSymbols((prev) => (prev.includes(symbol) ? prev : [symbol, ...prev]))
+    setSelectedSymbols((prev) => {
+      if (prev.some((r) => r.symbol === symbol)) return prev
+      const next = [{ symbol, trades: 1, lotsize: 0.01 }, ...prev]
+      saveSelectedSymbols(next)
+      return next
+    })
     setQuotesOpen(true)
     setTab('home')
   }
@@ -247,7 +264,7 @@ export default function App() {
           {quotesOpen ? (
             <QuotesScreen
               selected={selectedSymbols}
-              onChangeSelected={setSelectedSymbols}
+              onChangeSelected={setSelectedAndPersist}
               onBack={closeQuotes}
               onDone={closeQuotes}
               brokerConnected={Boolean(brokerSession)}

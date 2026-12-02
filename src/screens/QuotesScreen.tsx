@@ -1,14 +1,26 @@
 import { useMemo, useState, type FormEvent } from 'react'
-import { ALLOWED_SYMBOLS, normalizeSymbolInput, quoteForSymbol } from '../data/quotes'
+import {
+  ALLOWED_SYMBOLS,
+  formatLotsize,
+  normalizeSymbolInput,
+  quoteForSymbol,
+  type SelectedSymbolConfig,
+} from '../data/quotes'
 
 type QuotesTab = 'allowed' | 'selected'
 
 type QuotesScreenProps = {
-  selected: string[]
-  onChangeSelected: (symbols: string[]) => void
+  selected: SelectedSymbolConfig[]
+  onChangeSelected: (rows: SelectedSymbolConfig[]) => void
   onBack: () => void
   onDone: () => void
   brokerConnected?: boolean
+}
+
+type AddDraft = {
+  symbol: string
+  trades: string
+  lotsize: string
 }
 
 export function QuotesScreen({
@@ -20,8 +32,9 @@ export function QuotesScreen({
 }: QuotesScreenProps) {
   const [tab, setTab] = useState<QuotesTab>('allowed')
   const [query, setQuery] = useState('')
+  const [draft, setDraft] = useState<AddDraft | null>(null)
 
-  const selectedSet = useMemo(() => new Set(selected), [selected])
+  const selectedSet = useMemo(() => new Set(selected.map((r) => r.symbol)), [selected])
 
   const filteredAllowed = useMemo(() => {
     const q = normalizeSymbolInput(query).replace(/\./g, '')
@@ -30,22 +43,30 @@ export function QuotesScreen({
 
   const filteredSelected = useMemo(() => {
     const q = normalizeSymbolInput(query).replace(/\./g, '')
-    return selected.filter((s) => !q || s.includes(q))
+    return selected.filter((s) => !q || s.symbol.includes(q))
   }, [query, selected])
 
-  function addSymbol(symbol: string) {
+  function openAddForm(symbol: string) {
     const key = normalizeSymbolInput(symbol).replace(/\./g, '')
     if (!key || selectedSet.has(key)) return
-    // Prefer catalog match; still allow typed custom symbols
     const next = ALLOWED_SYMBOLS.includes(key) || key.length >= 4 ? key : null
     if (!next) return
-    onChangeSelected([next, ...selected])
+    setDraft({ symbol: next, trades: '1', lotsize: '0.01' })
+  }
+
+  function saveDraft() {
+    if (!draft) return
+    const trades = Math.max(1, Math.min(100, Math.round(Number(draft.trades) || 1)))
+    const lotsize = Math.max(0.01, Math.min(100, Number(draft.lotsize) || 0.01))
+    const row: SelectedSymbolConfig = { symbol: draft.symbol, trades, lotsize }
+    onChangeSelected([row, ...selected.filter((s) => s.symbol !== row.symbol)])
+    setDraft(null)
     setQuery('')
     setTab('selected')
   }
 
   function removeSymbol(symbol: string) {
-    onChangeSelected(selected.filter((s) => s !== symbol))
+    onChangeSelected(selected.filter((s) => s.symbol !== symbol))
   }
 
   function onSubmit(e: FormEvent) {
@@ -53,10 +74,10 @@ export function QuotesScreen({
     const key = normalizeSymbolInput(query).replace(/\./g, '')
     if (!key) return
     const match = ALLOWED_SYMBOLS.find((s) => s === key || s.includes(key))
-    addSymbol(match ?? key)
+    openAddForm(match ?? key)
   }
 
-  const list = tab === 'allowed' ? filteredAllowed : filteredSelected
+  const listSymbols = tab === 'allowed' ? filteredAllowed : filteredSelected.map((r) => r.symbol)
   const emptyCopy =
     tab === 'allowed'
       ? query
@@ -112,28 +133,56 @@ export function QuotesScreen({
         <p className="quotes-search__hint">
           {brokerConnected
             ? 'Broker connected — type to search its symbols.'
-            : 'Mock catalog — tap a symbol to move it into Selected.'}
+            : 'Mock catalog — tap Add to set Trades + Lotsize, then Save to Selected.'}
         </p>
       </form>
 
       <section className="quotes-board" aria-live="polite">
-        {list.length === 0 ? (
+        {listSymbols.length === 0 ? (
           <p className="quotes-empty">{emptyCopy}</p>
-        ) : (
+        ) : tab === 'allowed' ? (
           <ul className="quotes-pick-list">
-            {list.map((symbol) => {
+            {filteredAllowed.map((symbol) => {
               const tick = quoteForSymbol(symbol)
               return (
                 <li key={symbol}>
+                  <button type="button" className="quotes-pick" onClick={() => openAddForm(symbol)}>
+                    <span className="quotes-pick__sym">{symbol}</span>
+                    <span className="quotes-pick__meta">
+                      <em>
+                        {tick.bid.toFixed(symbol.includes('JPY') || symbol.length > 6 ? 2 : 5)}
+                      </em>
+                      <small>Add →</small>
+                    </span>
+                  </button>
+                </li>
+              )
+            })}
+          </ul>
+        ) : (
+          <ul className="quotes-pick-list">
+            {filteredSelected.map((row) => {
+              const tick = quoteForSymbol(row.symbol)
+              return (
+                <li key={row.symbol}>
                   <button
                     type="button"
                     className="quotes-pick"
-                    onClick={() => (tab === 'allowed' ? addSymbol(symbol) : removeSymbol(symbol))}
+                    onClick={() => removeSymbol(row.symbol)}
                   >
-                    <span className="quotes-pick__sym">{symbol}</span>
+                    <span className="quotes-pick__sym">
+                      {row.symbol}
+                      <small className="quotes-pick__cfg">
+                        {row.trades} trade{row.trades === 1 ? '' : 's'} · lot {formatLotsize(row.lotsize)}
+                      </small>
+                    </span>
                     <span className="quotes-pick__meta">
-                      <em>{tick.bid.toFixed(symbol.includes('JPY') || symbol.length > 6 ? 2 : 5)}</em>
-                      <small>{tab === 'allowed' ? 'Add →' : 'Remove'}</small>
+                      <em>
+                        {tick.bid.toFixed(
+                          row.symbol.includes('JPY') || row.symbol.length > 6 ? 2 : 5,
+                        )}
+                      </em>
+                      <small>Remove</small>
                     </span>
                   </button>
                 </li>
@@ -146,6 +195,56 @@ export function QuotesScreen({
       <button type="button" className="quotes-done" onClick={onDone}>
         done · {selected.length} selected · Pulse robots use these
       </button>
+
+      {draft && (
+        <div className="quotes-add-modal" role="dialog" aria-label={`Add ${draft.symbol}`}>
+          <form
+            className="quotes-add-card glass-panel"
+            onSubmit={(e) => {
+              e.preventDefault()
+              saveDraft()
+            }}
+          >
+            <p className="quotes-add-card__kicker">Add symbol</p>
+            <h2>{draft.symbol}</h2>
+            <label>
+              Trades
+              <input
+                type="number"
+                inputMode="numeric"
+                min={1}
+                max={100}
+                step={1}
+                value={draft.trades}
+                onChange={(e) => setDraft({ ...draft, trades: e.target.value })}
+                aria-label="Trades count"
+              />
+            </label>
+            <label>
+              Lotsize
+              <input
+                type="number"
+                inputMode="decimal"
+                min={0.01}
+                max={100}
+                step={0.01}
+                value={draft.lotsize}
+                onChange={(e) => setDraft({ ...draft, lotsize: e.target.value })}
+                aria-label="Lot size"
+                placeholder="0.01"
+              />
+            </label>
+            <div className="quotes-add-card__actions">
+              <button type="button" className="btn btn--ghost" onClick={() => setDraft(null)}>
+                Cancel
+              </button>
+              <button type="submit" className="btn btn--primary">
+                Save
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
     </div>
   )
 }
