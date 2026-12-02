@@ -1,4 +1,4 @@
-import { useRef, useState, type FormEvent } from 'react'
+import { useRef, useState, type FocusEvent, type FormEvent } from 'react'
 import {
   findLicenseByKey,
   saveSession,
@@ -69,6 +69,13 @@ export function SignupScreen({ onOpenPortal, onActivated }: SignupScreenProps) {
     onActivated(session)
   }
 
+  function scrollFieldIntoView(e: FocusEvent<HTMLInputElement>) {
+    const el = e.currentTarget
+    window.setTimeout(() => {
+      el.scrollIntoView({ block: 'center', inline: 'nearest', behavior: 'smooth' })
+    }, 80)
+  }
+
   return (
     <div className="screen screen--signup">
       <div className="signup-body">
@@ -85,6 +92,7 @@ export function SignupScreen({ onOpenPortal, onActivated }: SignupScreenProps) {
               <input
                 value={name}
                 onChange={(e) => setName(e.target.value)}
+                onFocus={scrollFieldIntoView}
                 placeholder="Your name"
                 autoComplete="name"
                 required
@@ -96,6 +104,7 @@ export function SignupScreen({ onOpenPortal, onActivated }: SignupScreenProps) {
                 type="email"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
+                onFocus={scrollFieldIntoView}
                 placeholder="you@email.com"
                 autoComplete="email"
                 required
@@ -112,6 +121,7 @@ export function SignupScreen({ onOpenPortal, onActivated }: SignupScreenProps) {
               <input
                 value={licenseInput}
                 onChange={(e) => setLicenseInput(e.target.value.toUpperCase())}
+                onFocus={scrollFieldIntoView}
                 placeholder="CP-XXXX-XXXX-XXXX-XXXX"
                 autoCapitalize="characters"
                 autoCorrect="off"

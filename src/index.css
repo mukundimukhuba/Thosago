@@ -145,6 +145,12 @@ img {
   padding-bottom: max(16px, env(safe-area-inset-bottom, 0px));
 }
 
+.app-main--signup {
+  /* Keep focused fields above the mobile keyboard */
+  scroll-padding-bottom: max(120px, 30dvh);
+  padding-bottom: max(28px, env(safe-area-inset-bottom, 0px));
+}
+
 .app-main--scanner {
   padding-bottom: calc(var(--nav-h) + env(safe-area-inset-bottom, 0px));
 }
@@ -810,21 +816,37 @@ img {
 /* —— Signup —— */
 .screen--signup {
   position: relative;
+  box-sizing: border-box;
+  width: 100%;
   min-height: 100%;
-  padding: 20px 22px 32px;
+  height: auto;
+  padding: 20px 22px 48px;
   display: flex;
   flex-direction: column;
+  overflow: visible;
 }
 
 .signup-body {
-  flex: 1;
+  flex: 1 0 auto;
+  width: 100%;
+  box-sizing: border-box;
   display: flex;
   flex-direction: column;
   align-items: center;
-  justify-content: center;
+  justify-content: flex-start;
   gap: 10px;
-  padding: 28px 0 40px;
+  padding: max(16px, min(8vh, 40px)) 0 56px;
   text-align: center;
+}
+
+/* Tall viewports: keep the readable centered composition */
+@media (min-height: 720px) {
+  .signup-body {
+    justify-content: center;
+    min-height: 100%;
+    padding-top: 28px;
+    padding-bottom: 48px;
+  }
 }
 
 .signup-logo-btn {
@@ -832,15 +854,31 @@ img {
   border: none;
   background: transparent;
   border-radius: 24px;
+  flex-shrink: 0;
 }
 
 .signup-logo {
-  width: min(42vw, 168px);
-  height: min(42vw, 168px);
+  width: min(36vw, 148px);
+  height: min(36vw, 148px);
   object-fit: contain;
   filter: drop-shadow(0 0 24px var(--glow-soft));
   margin-bottom: 6px;
   border-radius: 22px;
+}
+
+@media (max-height: 640px) {
+  .signup-logo {
+    width: min(28vw, 112px);
+    height: min(28vw, 112px);
+  }
+
+  .signup-brand {
+    font-size: clamp(1.45rem, 6vw, 1.85rem);
+  }
+
+  .signup-lead {
+    margin-bottom: 12px;
+  }
 }
 
 .signup-brand {
