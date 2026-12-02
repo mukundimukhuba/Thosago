@@ -138,7 +138,8 @@ export function PortalScreen({ admin, onExit, onBroadcastSignal }: PortalScreenP
       : Math.min(100, Math.round((licenses.length / keyLimit) * 100) || (licenses.length ? 1 : 0))
 
   const firstCreatedEa = [...eas].sort((a, b) => a.createdAt - b.createdAt)[0]
-  const portalAvatarSrc = firstCreatedEa?.imageDataUrl || '/images/hero.jpg'
+  // 0 EAs → app logo; after first EA → that EA's image (logo if EA has none)
+  const portalAvatarSrc = firstCreatedEa?.imageDataUrl || '/images/logo.jpg'
 
   const titles: Record<string, string> = {
     dashboard: 'Portal',
