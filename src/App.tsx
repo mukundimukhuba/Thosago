@@ -279,7 +279,8 @@ export default function App() {
         <main className="app-main app-main--scanner">
           <ChartScannerScreen
             onBack={closeScanner}
-            mt5Connected={Boolean(brokerSession)}
+            brokerSession={brokerSession}
+            selectedSymbols={selectedSymbols}
             onGoConnectBroker={() => {
               setRoute('ea')
               setHash('ea')
@@ -303,7 +304,11 @@ export default function App() {
               onChangeSelected={setSelectedAndPersist}
               onBack={closeQuotes}
               onDone={closeQuotes}
-              brokerConnected={Boolean(brokerSession)}
+              brokerSession={brokerSession}
+              onConnectMt5={() => {
+                setQuotesOpen(false)
+                setTab('metatrader')
+              }}
             />
           ) : clientSession ? (
             <EaHubScreen

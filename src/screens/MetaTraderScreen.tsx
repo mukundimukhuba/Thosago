@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react'
 import {
+  checkMt5Connect,
   connectMt5,
+  disconnectMt5,
   searchBrokers,
   type BrokerCompany,
   type BrokerSession,
@@ -39,25 +41,43 @@ export function MetaTraderScreen({ session, onConnect, onDisconnect }: MetaTrade
       return
     }
     let cancelled = false
-    void loadAccountSummary(session)
-      .then((summary) => {
+    const token = session.token
+    void (async () => {
+      try {
+        await checkMt5Connect(token)
+      } catch {
+        /* still try summary */
+      }
+      if (cancelled) return
+      try {
+        const summary = await loadAccountSummary(session)
         if (cancelled) return
         const amount = Number(summary.balance)
         const currency = (summary.currency || 'USD').trim() || 'USD'
-        setLiveBalance(
-          Number.isFinite(amount) ? formatMoney(amount, currency) : null,
-        )
+        setLiveBalance(Number.isFinite(amount) ? formatMoney(amount, currency) : null)
         setBalanceError(null)
-      })
-      .catch((err: unknown) => {
+      } catch (err: unknown) {
         if (cancelled) return
         setLiveBalance(null)
         setBalanceError(err instanceof Error ? err.message : 'Could not load balance')
-      })
+      }
+    })()
     return () => {
       cancelled = true
     }
   }, [session])
+
+  async function handleDisconnect() {
+    const token = session?.token
+    if (token) {
+      try {
+        await disconnectMt5(token)
+      } catch {
+        /* local disconnect anyway */
+      }
+    }
+    onDisconnect()
+  }
 
   useEffect(() => {
     const q = query.trim()
@@ -175,7 +195,7 @@ export function MetaTraderScreen({ session, onConnect, onDisconnect }: MetaTrade
               {balanceError && <p className="broker-form__error">{balanceError}</p>}
             </div>
           </div>
-          <button type="button" className="btn btn--ghost" onClick={onDisconnect}>
+          <button type="button" className="btn btn--ghost" onClick={() => void handleDisconnect()}>
             Disconnect
           </button>
         </section>

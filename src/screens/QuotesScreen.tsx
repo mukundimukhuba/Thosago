@@ -1,9 +1,9 @@
-import { useMemo, useState, type FormEvent } from 'react'
+import { useEffect, useMemo, useState, type FormEvent } from 'react'
+import { getQuoteMany, type BrokerSession, type LiveQuote } from '../data/brokers'
 import {
   ALLOWED_SYMBOLS,
   formatLotsize,
   normalizeSymbolInput,
-  quoteForSymbol,
   type SelectedSymbolConfig,
 } from '../data/quotes'
 
@@ -14,7 +14,8 @@ type QuotesScreenProps = {
   onChangeSelected: (rows: SelectedSymbolConfig[]) => void
   onBack: () => void
   onDone: () => void
-  brokerConnected?: boolean
+  brokerSession?: BrokerSession | null
+  onConnectMt5?: () => void
 }
 
 type AddDraft = {
@@ -23,16 +24,25 @@ type AddDraft = {
   lotsize: string
 }
 
+function formatBid(symbol: string, bid: number | undefined) {
+  if (bid == null || !Number.isFinite(bid)) return '—'
+  const digits = symbol.includes('JPY') || symbol.length > 6 ? 2 : 5
+  return bid.toFixed(digits)
+}
+
 export function QuotesScreen({
   selected,
   onChangeSelected,
   onBack,
   onDone,
-  brokerConnected = false,
+  brokerSession = null,
+  onConnectMt5,
 }: QuotesScreenProps) {
+  const connected = Boolean(brokerSession?.token)
   const [tab, setTab] = useState<QuotesTab>('allowed')
   const [query, setQuery] = useState('')
   const [draft, setDraft] = useState<AddDraft | null>(null)
+  const [liveBySymbol, setLiveBySymbol] = useState<Record<string, LiveQuote>>({})
 
   const selectedSet = useMemo(() => new Set(selected.map((r) => r.symbol)), [selected])
 
@@ -45,6 +55,40 @@ export function QuotesScreen({
     const q = normalizeSymbolInput(query).replace(/\./g, '')
     return selected.filter((s) => !q || s.symbol.includes(q))
   }, [query, selected])
+
+  const visibleSymbols = useMemo(() => {
+    return tab === 'allowed' ? filteredAllowed : filteredSelected.map((r) => r.symbol)
+  }, [tab, filteredAllowed, filteredSelected])
+
+  useEffect(() => {
+    if (!connected || !brokerSession?.token || visibleSymbols.length === 0) {
+      setLiveBySymbol({})
+      return
+    }
+    let cancelled = false
+    const token = brokerSession.token
+    const load = () => {
+      void getQuoteMany(token, visibleSymbols)
+        .then((rows) => {
+          if (cancelled) return
+          const next: Record<string, LiveQuote> = {}
+          for (const row of rows) {
+            const sym = (row.symbol || '').toUpperCase()
+            if (sym) next[sym] = row
+          }
+          setLiveBySymbol(next)
+        })
+        .catch(() => {
+          if (!cancelled) setLiveBySymbol({})
+        })
+    }
+    load()
+    const handle = window.setInterval(load, 4000)
+    return () => {
+      cancelled = true
+      window.clearInterval(handle)
+    }
+  }, [connected, brokerSession?.token, visibleSymbols])
 
   function openAddForm(symbol: string) {
     const key = normalizeSymbolInput(symbol).replace(/\./g, '')
@@ -77,7 +121,6 @@ export function QuotesScreen({
     openAddForm(match ?? key)
   }
 
-  const listSymbols = tab === 'allowed' ? filteredAllowed : filteredSelected.map((r) => r.symbol)
   const emptyCopy =
     tab === 'allowed'
       ? query
@@ -98,6 +141,15 @@ export function QuotesScreen({
           <h1>Quotes</h1>
         </div>
       </header>
+
+      {!connected && (
+        <div className="quotes-connect glass">
+          <p>Connect MetaTrader 5 to see live bids. You can still pick symbols and lot sizes.</p>
+          <button type="button" className="btn btn--primary" onClick={() => onConnectMt5?.()}>
+            Connect MT5
+          </button>
+        </div>
+      )}
 
       <div className="quotes-toggle" role="tablist" aria-label="Symbol lists">
         <button
@@ -131,27 +183,25 @@ export function QuotesScreen({
           spellCheck={false}
         />
         <p className="quotes-search__hint">
-          {brokerConnected
-            ? 'Broker connected — type to search its symbols.'
+          {connected
+            ? 'Live MT5 quotes · tap Add to set Trades + Lotsize.'
             : 'Tap Add to set Trades + Lotsize, then Save to Selected.'}
         </p>
       </form>
 
       <section className="quotes-board" aria-live="polite">
-        {listSymbols.length === 0 ? (
+        {visibleSymbols.length === 0 ? (
           <p className="quotes-empty">{emptyCopy}</p>
         ) : tab === 'allowed' ? (
           <ul className="quotes-pick-list">
             {filteredAllowed.map((symbol) => {
-              const tick = quoteForSymbol(symbol)
+              const bid = connected ? liveBySymbol[symbol]?.bid : undefined
               return (
                 <li key={symbol}>
                   <button type="button" className="quotes-pick" onClick={() => openAddForm(symbol)}>
                     <span className="quotes-pick__sym">{symbol}</span>
                     <span className="quotes-pick__meta">
-                      <em>
-                        {tick.bid.toFixed(symbol.includes('JPY') || symbol.length > 6 ? 2 : 5)}
-                      </em>
+                      <em>{formatBid(symbol, bid)}</em>
                       <small>Add →</small>
                     </span>
                   </button>
@@ -162,7 +212,7 @@ export function QuotesScreen({
         ) : (
           <ul className="quotes-pick-list">
             {filteredSelected.map((row) => {
-              const tick = quoteForSymbol(row.symbol)
+              const bid = connected ? liveBySymbol[row.symbol]?.bid : undefined
               return (
                 <li key={row.symbol}>
                   <button
@@ -173,15 +223,12 @@ export function QuotesScreen({
                     <span className="quotes-pick__sym">
                       {row.symbol}
                       <small className="quotes-pick__cfg">
-                        {row.trades} trade{row.trades === 1 ? '' : 's'} · lot {formatLotsize(row.lotsize)}
+                        {row.trades} trade{row.trades === 1 ? '' : 's'} · lot{' '}
+                        {formatLotsize(row.lotsize)}
                       </small>
                     </span>
                     <span className="quotes-pick__meta">
-                      <em>
-                        {tick.bid.toFixed(
-                          row.symbol.includes('JPY') || row.symbol.length > 6 ? 2 : 5,
-                        )}
-                      </em>
+                      <em>{formatBid(row.symbol, bid)}</em>
                       <small>Remove</small>
                     </span>
                   </button>

@@ -1,11 +1,11 @@
 # Cyber Pulse
 
-Mobile-first MetaTrader-style robot hub. Dark cyber aesthetic with original Cyber Pulse branding.
+Mobile-first MetaTrader robot hub. Dark cyber aesthetic with Cyber Pulse branding.
 
 ## Stack
 
 - Vite + React + TypeScript
-- Local mock robot state (no broker API in v1)
+- MT5 REST via same-origin `/api/mt5` proxy (`BROKER_API_URL`)
 
 ## Scripts
 
@@ -20,6 +20,7 @@ npm run preview  # serve production build
 
 - Full-bleed cyber hero with brand-first Cyber Pulse identity
 - Robot fleet: START / QUOTES / REMOVE
-- ADD ROBOT / HOST ROBOT sheets
+- Live MT5 Search Brokers → ConnectEx; AccountSummary / TradeStats on START
+- Chart Scanner with OrderSendSafe when MT5 is connected
+- Quotes: symbol pick + lot size; live bids when connected
 - Bottom tabs: MetaTrader · Home · Settings
-- Notification affordance with mock pulse notes

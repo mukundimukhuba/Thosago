@@ -2598,6 +2598,22 @@ img {
   color: var(--text-mute);
 }
 
+.quotes-connect {
+  margin: 0 0 12px;
+  padding: 12px 14px;
+  border-radius: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.quotes-connect p {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.4;
+  color: var(--text-dim);
+}
+
 .quotes-search__hint {
   margin: 8px 4px 0;
   font-size: 12px;

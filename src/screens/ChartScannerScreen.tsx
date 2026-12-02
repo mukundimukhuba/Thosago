@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
-import { ALLOWED_SYMBOLS } from '../data/quotes'
+import { orderSendMarket, type BrokerSession } from '../data/brokers'
+import { ALLOWED_SYMBOLS, type SelectedSymbolConfig } from '../data/quotes'
 import {
   addScannerHistory,
   fileToDataUrl,
@@ -14,7 +15,8 @@ import {
 
 type ChartScannerScreenProps = {
   onBack: () => void
-  mt5Connected: boolean
+  brokerSession: BrokerSession | null
+  selectedSymbols: SelectedSymbolConfig[]
   onGoConnectBroker?: () => void
 }
 
@@ -43,9 +45,11 @@ function savePreferredSymbol(value: string) {
 
 export function ChartScannerScreen({
   onBack,
-  mt5Connected,
+  brokerSession,
+  selectedSymbols,
   onGoConnectBroker,
 }: ChartScannerScreenProps) {
+  const mt5Connected = Boolean(brokerSession?.token)
   const [status, setStatus] = useState<RadarStatus>('initialising')
   const [chartPreview, setChartPreview] = useState<string | null>(null)
   const [autoOpen, setAutoOpen] = useState(() => loadAutoOpenTrades())
@@ -55,10 +59,15 @@ export function ChartScannerScreen({
   const [signal, setSignal] = useState<ScanSignal | null>(null)
   const [executePrompt, setExecutePrompt] = useState<ExecutePrompt | null>(null)
   const [toast, setToast] = useState<string | null>(null)
+  const [sending, setSending] = useState(false)
   const uploadRef = useRef<HTMLInputElement>(null)
   const cameraRef = useRef<HTMLInputElement>(null)
   const preferredRef = useRef(preferredSymbol)
   preferredRef.current = preferredSymbol
+  const selectedRef = useRef(selectedSymbols)
+  selectedRef.current = selectedSymbols
+  const sessionRef = useRef(brokerSession)
+  sessionRef.current = brokerSession
 
   useEffect(() => {
     const t = window.setTimeout(() => setStatus('idle'), 1600)
@@ -71,9 +80,48 @@ export function ChartScannerScreen({
     return () => window.clearTimeout(t)
   }, [toast])
 
+  function lotForSymbol(symbol: string) {
+    const row = selectedRef.current.find((s) => s.symbol === symbol)
+    return row?.lotsize ?? 0.01
+  }
+
+  function tradesForSymbol(symbol: string) {
+    const row = selectedRef.current.find((s) => s.symbol === symbol)
+    return Math.max(1, Math.min(20, row?.trades ?? 1))
+  }
+
+  async function sendSignalOrders(nextSignal: ScanSignal): Promise<string> {
+    const token = sessionRef.current?.token
+    if (!token) throw new Error('Connect MT5 to send orders')
+    const volume = lotForSymbol(nextSignal.symbol)
+    const count = tradesForSymbol(nextSignal.symbol)
+    const tickets: number[] = []
+    for (let i = 0; i < count; i += 1) {
+      const result = await orderSendMarket({
+        token,
+        symbol: nextSignal.symbol,
+        side: nextSignal.side,
+        volume,
+        comment: `CyberPulse scan ${i + 1}/${count}`,
+      })
+      if (result.ticket) tickets.push(result.ticket)
+    }
+    const ticketNote = tickets.length ? ` · #${tickets.join(', #')}` : ''
+    return `${nextSignal.side.toUpperCase()} ${nextSignal.symbol} ×${count} @ ${volume}${ticketNote}`
+  }
+
   function handleAfterScan(nextSignal: ScanSignal, auto: boolean, connected: boolean) {
     if (auto && connected) {
-      setToast(`Auto-opened ${nextSignal.side.toUpperCase()} ${nextSignal.symbol} on MT5.`)
+      setSending(true)
+      void sendSignalOrders(nextSignal)
+        .then((summary) => setToast(`Opened ${summary}`))
+        .catch((err: unknown) => {
+          setExecutePrompt({
+            signal: nextSignal,
+            note: err instanceof Error ? err.message : 'Order send failed',
+          })
+        })
+        .finally(() => setSending(false))
       return
     }
     if (auto && !connected) {
@@ -131,15 +179,24 @@ export function ChartScannerScreen({
   }
 
   function executeTrade() {
-    if (!executePrompt) return
+    if (!executePrompt || sending) return
     const { signal: s } = executePrompt
-    setExecutePrompt(null)
-    if (mt5Connected) {
-      setToast(`Executed ${s.side.toUpperCase()} ${s.symbol} on MT5.`)
+    if (!mt5Connected) {
+      setExecutePrompt(null)
+      setToast(`Connect MT5 to send ${s.side.toUpperCase()} ${s.symbol}.`)
+      onGoConnectBroker?.()
       return
     }
-    setToast(`Connect MT5 to send ${s.side.toUpperCase()} ${s.symbol}.`)
-    onGoConnectBroker?.()
+    setSending(true)
+    void sendSignalOrders(s)
+      .then((summary) => {
+        setExecutePrompt(null)
+        setToast(`Opened ${summary}`)
+      })
+      .catch((err: unknown) => {
+        setToast(err instanceof Error ? err.message : 'Order send failed')
+      })
+      .finally(() => setSending(false))
   }
 
   const statusLabel =
@@ -324,8 +381,13 @@ export function ChartScannerScreen({
               <button type="button" className="btn btn--ghost" onClick={() => setExecutePrompt(null)}>
                 Dismiss
               </button>
-              <button type="button" className="btn btn--primary" onClick={executeTrade}>
-                Execute
+              <button
+                type="button"
+                className="btn btn--primary"
+                onClick={executeTrade}
+                disabled={sending}
+              >
+                {sending ? 'Sending…' : 'Execute'}
               </button>
             </div>
           </div>

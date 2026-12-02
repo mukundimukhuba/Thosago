@@ -184,3 +184,96 @@ export function parseAccessEndpoint(access: string | undefined): { host: string;
   const port = Number(portRaw || 443)
   return { host, port: Number.isFinite(port) ? port : 443 }
 }
+
+async function mt5Json<T>(pathAndQuery: string, token: string): Promise<T> {
+  const join = pathAndQuery.includes('?') ? '&' : '?'
+  const res = await fetch(`${brokerApiBase()}${pathAndQuery}${join}id=${encodeURIComponent(token)}`, {
+    headers: { Accept: 'application/json, text/plain, */*' },
+  })
+  const text = await res.text()
+  let data: unknown = null
+  try {
+    data = text ? JSON.parse(text) : null
+  } catch {
+    data = text
+  }
+  if (!res.ok) {
+    const msg =
+      data && typeof data === 'object' && data !== null && 'message' in data
+        ? String((data as { message: unknown }).message)
+        : `MT5 request failed (${res.status})`
+    throw new Error(msg)
+  }
+  return data as T
+}
+
+/** Buy=0, Sell=1 per MT5 REST OrderSendSafe. */
+export type OrderSide = 'Buy' | 'Sell'
+
+export type OrderSendResult = {
+  ticket?: number
+  symbol?: string
+  lots?: number
+  profit?: number
+}
+
+export async function orderSendMarket(input: {
+  token: string
+  symbol: string
+  side: OrderSide
+  volume: number
+  comment?: string
+}): Promise<OrderSendResult> {
+  const volume = Math.max(0.01, Math.min(100, Number(input.volume) || 0.01))
+  const operation = input.side === 'Buy' ? 0 : 1
+  const params = new URLSearchParams({
+    symbol: input.symbol.trim().toUpperCase(),
+    operation: String(operation),
+    volume: String(volume),
+  })
+  if (input.comment) params.set('comment', input.comment)
+  return mt5Json<OrderSendResult>(`/OrderSendSafe?${params.toString()}`, input.token)
+}
+
+export async function checkMt5Connect(token: string): Promise<string> {
+  const data = await mt5Json<string | { message?: string }>('/CheckConnect', token)
+  return typeof data === 'string' ? data : 'OK'
+}
+
+export async function disconnectMt5(token: string): Promise<void> {
+  await mt5Json<unknown>('/Disconnect', token)
+}
+
+export type LiveQuote = {
+  symbol?: string
+  bid?: number
+  ask?: number
+  time?: string
+}
+
+export async function getQuote(token: string, symbol: string): Promise<LiveQuote> {
+  return mt5Json<LiveQuote>(`/GetQuote?symbol=${encodeURIComponent(symbol)}`, token)
+}
+
+export async function getQuoteMany(token: string, symbols: string[]): Promise<LiveQuote[]> {
+  const unique = [...new Set(symbols.map((s) => s.trim().toUpperCase()).filter(Boolean))]
+  if (unique.length === 0) return []
+  // API accepts repeated symbol query params on GetQuoteMany
+  const qs = unique.map((s) => `symbols=${encodeURIComponent(s)}`).join('&')
+  try {
+    const data = await mt5Json<LiveQuote[] | LiveQuote>(`/GetQuoteMany?${qs}`, token)
+    return Array.isArray(data) ? data : data ? [data] : []
+  } catch {
+    // Fallback: parallel single quotes
+    const rows = await Promise.all(
+      unique.map(async (symbol) => {
+        try {
+          return await getQuote(token, symbol)
+        } catch {
+          return { symbol } satisfies LiveQuote
+        }
+      }),
+    )
+    return rows
+  }
+}
