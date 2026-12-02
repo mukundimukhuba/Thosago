@@ -223,7 +223,16 @@ export default function App() {
       <div className="app-shell" ref={shellRef}>
         <div className="app-atmosphere" aria-hidden />
         <main className="app-main app-main--scanner">
-          <ChartScannerScreen onBack={closeScanner} />
+          <ChartScannerScreen
+            onBack={closeScanner}
+            mt5Connected={Boolean(brokerSession)}
+            onGoConnectBroker={() => {
+              setRoute(clientSession ? 'ea' : null)
+              if (clientSession) window.location.hash = 'ea'
+              else clearHash()
+              setTab('metatrader')
+            }}
+          />
         </main>
         <BottomNav active={tab} onChange={changeTab} onOpenPortal={openPortal} />
       </div>

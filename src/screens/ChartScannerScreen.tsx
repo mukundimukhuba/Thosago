@@ -5,22 +5,38 @@ import {
   loadAutoOpenTrades,
   loadScanCount,
   loadScannerHistory,
+  mockAnalyzeChart,
   saveAutoOpenTrades,
+  type ScanSignal,
   type ScannerHistoryItem,
 } from '../data/scannerStore'
 
 type ChartScannerScreenProps = {
   onBack: () => void
+  mt5Connected: boolean
+  onGoConnectBroker?: () => void
 }
 
 type RadarStatus = 'idle' | 'initialising' | 'scanning' | 'ready'
 
-export function ChartScannerScreen({ onBack }: ChartScannerScreenProps) {
+type ExecutePrompt = {
+  signal: ScanSignal
+  note?: string
+}
+
+export function ChartScannerScreen({
+  onBack,
+  mt5Connected,
+  onGoConnectBroker,
+}: ChartScannerScreenProps) {
   const [status, setStatus] = useState<RadarStatus>('initialising')
   const [chartPreview, setChartPreview] = useState<string | null>(null)
   const [autoOpen, setAutoOpen] = useState(() => loadAutoOpenTrades())
   const [history, setHistory] = useState<ScannerHistoryItem[]>(() => loadScannerHistory())
   const [scanCount, setScanCount] = useState(() => loadScanCount())
+  const [signal, setSignal] = useState<ScanSignal | null>(null)
+  const [executePrompt, setExecutePrompt] = useState<ExecutePrompt | null>(null)
+  const [toast, setToast] = useState<string | null>(null)
   const uploadRef = useRef<HTMLInputElement>(null)
   const cameraRef = useRef<HTMLInputElement>(null)
 
@@ -29,20 +45,49 @@ export function ChartScannerScreen({ onBack }: ChartScannerScreenProps) {
     return () => window.clearTimeout(t)
   }, [])
 
+  useEffect(() => {
+    if (!toast) return
+    const t = window.setTimeout(() => setToast(null), 2800)
+    return () => window.clearTimeout(t)
+  }, [toast])
+
+  function handleAfterScan(nextSignal: ScanSignal, auto: boolean, connected: boolean) {
+    if (auto && connected) {
+      setToast(`Auto-opened ${nextSignal.side.toUpperCase()} ${nextSignal.symbol} on MT5 (mock).`)
+      return
+    }
+    if (auto && !connected) {
+      setExecutePrompt({
+        signal: nextSignal,
+        note: 'Auto Open Trades is ON, but MT5 is not connected.',
+      })
+      return
+    }
+    setExecutePrompt({ signal: nextSignal })
+  }
+
   async function ingest(file: File | undefined, source: 'upload' | 'camera') {
     if (!file || !file.type.startsWith('image/')) return
     setStatus('scanning')
+    setExecutePrompt(null)
+    setToast(null)
     const dataUrl = await fileToDataUrl(file)
     setChartPreview(dataUrl)
     window.setTimeout(() => {
+      const nextSignal = mockAnalyzeChart(dataUrl)
+      setSignal(nextSignal)
       const next = addScannerHistory({
-        label: source === 'camera' ? 'Camera snap' : 'MT5 screenshot',
+        label: `${nextSignal.side} ${nextSignal.symbol}`,
         source,
         previewDataUrl: dataUrl,
+        symbol: nextSignal.symbol,
+        side: nextSignal.side,
+        reason: nextSignal.reason,
       })
       setHistory(next)
       setScanCount(loadScanCount())
       setStatus('ready')
+      handleAfterScan(nextSignal, loadAutoOpenTrades(), mt5Connected)
     }, 900)
   }
 
@@ -50,6 +95,18 @@ export function ChartScannerScreen({ onBack }: ChartScannerScreenProps) {
     const next = !autoOpen
     setAutoOpen(next)
     saveAutoOpenTrades(next)
+  }
+
+  function executeTrade() {
+    if (!executePrompt) return
+    const { signal: s } = executePrompt
+    setExecutePrompt(null)
+    if (mt5Connected) {
+      setToast(`Executed ${s.side.toUpperCase()} ${s.symbol} on MT5 (mock).`)
+      return
+    }
+    setToast(`Queued ${s.side.toUpperCase()} ${s.symbol} — connect MT5 to send OrderSend.`)
+    onGoConnectBroker?.()
   }
 
   const statusLabel =
@@ -90,6 +147,26 @@ export function ChartScannerScreen({ onBack }: ChartScannerScreenProps) {
         <p className="scanner-status">{statusLabel}</p>
         <p className="scanner-hint">Upload an MT5 chart — it appears inside the radar.</p>
       </div>
+
+      {signal && status === 'ready' && (
+        <section
+          className={`scanner-result glass${signal.side === 'Buy' ? ' is-buy' : ' is-sell'}`}
+          aria-label="Scan result"
+        >
+          <div className="scanner-result__row">
+            <span>Detected symbol</span>
+            <strong>{signal.symbol}</strong>
+          </div>
+          <div className="scanner-result__row">
+            <span>Signal</span>
+            <strong className="scanner-result__side">{signal.side.toUpperCase()}</strong>
+          </div>
+          <div className="scanner-result__reason">
+            <span>Reason</span>
+            <p>{signal.reason}</p>
+          </div>
+        </section>
+      )}
 
       <div className="scanner-actions">
         <button type="button" className="scanner-tile" onClick={() => uploadRef.current?.click()}>
@@ -140,8 +217,10 @@ export function ChartScannerScreen({ onBack }: ChartScannerScreenProps) {
           <strong>Auto Open Trades</strong>
           <em>
             {autoOpen
-              ? 'ON — opens on Buy/Sell signal (OrderSend)'
-              : 'OFF — signals only, no auto orders'}
+              ? mt5Connected
+                ? 'ON — opens on Buy/Sell signal (OrderSend)'
+                : 'ON — MT5 not connected (will prompt to execute)'
+              : 'OFF — signals only, prompts Execute the trade'}
           </em>
         </span>
         <span className="scanner-switch" aria-hidden>
@@ -163,7 +242,9 @@ export function ChartScannerScreen({ onBack }: ChartScannerScreenProps) {
                   <img src={item.previewDataUrl} alt="" className="scanner-history__thumb" />
                 )}
                 <div>
-                  <strong>{item.label}</strong>
+                  <strong>
+                    {item.side && item.symbol ? `${item.side} ${item.symbol}` : item.label}
+                  </strong>
                   <span>
                     {new Date(item.createdAt).toLocaleTimeString('en-GB', {
                       timeZone: 'Africa/Johannesburg',
@@ -171,6 +252,7 @@ export function ChartScannerScreen({ onBack }: ChartScannerScreenProps) {
                       minute: '2-digit',
                     })}{' '}
                     · {item.source}
+                    {item.reason ? ` · ${item.reason}` : ''}
                   </span>
                 </div>
               </li>
@@ -178,6 +260,34 @@ export function ChartScannerScreen({ onBack }: ChartScannerScreenProps) {
           </ul>
         )}
       </section>
+
+      {executePrompt && (
+        <div className="signal-toast" role="alertdialog" aria-label="Execute the trade">
+          <div className="signal-toast__card glass-panel">
+            <p className="signal-toast__kicker">Execute the trade</p>
+            <p className="signal-toast__msg">
+              {executePrompt.signal.side.toUpperCase()} {executePrompt.signal.symbol}
+              <br />
+              {executePrompt.signal.reason}
+            </p>
+            {executePrompt.note && <p className="scanner-exec-note">{executePrompt.note}</p>}
+            <div className="signal-toast__actions">
+              <button type="button" className="btn btn--ghost" onClick={() => setExecutePrompt(null)}>
+                Dismiss
+              </button>
+              <button type="button" className="btn btn--primary" onClick={executeTrade}>
+                Execute
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {toast && (
+        <div className="scanner-toast" role="status">
+          {toast}
+        </div>
+      )}
     </div>
   )
 }

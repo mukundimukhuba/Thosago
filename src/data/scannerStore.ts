@@ -1,14 +1,41 @@
+import { ALLOWED_SYMBOLS } from './quotes'
+
+export type TradeSide = 'Buy' | 'Sell'
+
+export type ScanSignal = {
+  symbol: string
+  side: TradeSide
+  reason: string
+}
+
 export type ScannerHistoryItem = {
   id: string
   label: string
   source: 'upload' | 'camera'
   createdAt: number
   previewDataUrl?: string | null
+  symbol?: string
+  side?: TradeSide
+  reason?: string
 }
 
 const HISTORY_KEY = 'cyber-pulse-scanner-history-v1'
 const AUTO_KEY = 'cyber-pulse-scanner-auto-v1'
 const COUNT_KEY = 'cyber-pulse-scanner-count-v1'
+
+const REASONS_BUY = [
+  'Bullish breakout above resistance with rising volume.',
+  'Higher-high structure + RSI reclaim from oversold.',
+  'EMA stack flipped bullish; pullback held support.',
+  'Liquidity sweep below low then strong close green.',
+]
+
+const REASONS_SELL = [
+  'Bearish rejection at supply with engulfing candle.',
+  'Lower-high structure; momentum fading on RSI.',
+  'EMA stack turned bearish after failed breakout.',
+  'Liquidity grab above highs then sharp sell-off.',
+]
 
 function johannesburgDayKey(ms = Date.now()) {
   return new Intl.DateTimeFormat('en-CA', {
@@ -75,6 +102,16 @@ export function addScannerHistory(item: Omit<ScannerHistoryItem, 'id' | 'created
   writeJson(HISTORY_KEY, next)
   bumpScanCount()
   return next
+}
+
+/** Mock chart AI — deterministic-enough random signal for demos. */
+export function mockAnalyzeChart(_dataUrl: string): ScanSignal {
+  const seed = Date.now() + Math.floor(Math.random() * 997)
+  const symbol = ALLOWED_SYMBOLS[seed % ALLOWED_SYMBOLS.length] ?? 'XAUUSD'
+  const side: TradeSide = seed % 2 === 0 ? 'Buy' : 'Sell'
+  const pool = side === 'Buy' ? REASONS_BUY : REASONS_SELL
+  const reason = pool[seed % pool.length] ?? pool[0]
+  return { symbol, side, reason }
 }
 
 export function fileToDataUrl(file: File): Promise<string> {

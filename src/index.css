@@ -345,6 +345,81 @@ img {
   max-width: 260px;
 }
 
+.scanner-result {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px 16px;
+  border-radius: 16px;
+  border: 1px solid rgba(255, 26, 60, 0.35);
+}
+
+.scanner-result.is-buy {
+  border-color: rgba(34, 197, 160, 0.45);
+  box-shadow: 0 0 24px rgba(34, 197, 160, 0.12);
+}
+
+.scanner-result.is-sell {
+  border-color: rgba(255, 26, 60, 0.5);
+}
+
+.scanner-result__row {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 12px;
+}
+
+.scanner-result__row span,
+.scanner-result__reason span {
+  font-size: 11px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--text-mute);
+}
+
+.scanner-result__row strong {
+  font-family: var(--font-display);
+  font-size: 18px;
+}
+
+.scanner-result__side {
+  color: var(--pulse-hot);
+}
+
+.scanner-result.is-buy .scanner-result__side {
+  color: #22c5a0;
+}
+
+.scanner-result__reason p {
+  margin: 4px 0 0;
+  font-size: 13px;
+  line-height: 1.4;
+  color: var(--text-dim);
+}
+
+.scanner-exec-note {
+  margin: 0 0 4px;
+  font-size: 12px;
+  color: #ffb4bf;
+}
+
+.scanner-toast {
+  position: fixed;
+  left: 50%;
+  bottom: calc(var(--nav-h) + 18px);
+  transform: translateX(-50%);
+  z-index: 40;
+  max-width: min(92vw, 420px);
+  padding: 12px 16px;
+  border-radius: 14px;
+  background: rgba(12, 12, 16, 0.94);
+  border: 1px solid var(--stroke);
+  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.45);
+  font-size: 13px;
+  text-align: center;
+}
+
 .scanner-actions {
   display: grid;
   grid-template-columns: 1fr 1fr;
