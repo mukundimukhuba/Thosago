@@ -12,6 +12,7 @@ import {
   orderSendMarket,
   type BrokerSession,
 } from '../data/brokers'
+import { detectSymbolFromChartImage } from '../data/chartOcr'
 import { type SelectedSymbolConfig } from '../data/quotes'
 import {
   addScannerHistory,
@@ -54,6 +55,8 @@ export function ChartScannerScreen({
   const [history, setHistory] = useState<ScannerHistoryItem[]>(() => loadScannerHistory())
   const [scanCount, setScanCount] = useState(() => loadScanCount())
   const [signal, setSignal] = useState<StrategyPlan | null>(null)
+  /** Local OCR / vision symbol — shown even when Buy/Sell signal is unavailable */
+  const [ocrSymbol, setOcrSymbol] = useState<string | null>(null)
   const [executePrompt, setExecutePrompt] = useState<ExecutePrompt | null>(null)
   const [toast, setToast] = useState<string | null>(null)
   const [sending, setSending] = useState(false)
@@ -172,18 +175,25 @@ export function ChartScannerScreen({
     setStatus('scanning')
     setExecutePrompt(null)
     setToast(null)
+    setSignal(null)
+    setOcrSymbol(null)
     const dataUrl = await fileToDataUrl(file)
     setChartPreview(dataUrl)
     window.setTimeout(() => {
       void (async () => {
+        // Always try local header OCR so .cent symbols still show when OpenAI is unfunded
+        const localSymbol = await detectSymbolFromChartImage(dataUrl)
+        if (localSymbol) setOcrSymbol(localSymbol)
+
         try {
           const decision = await decideTradeStrategy({
             dataUrl,
             fileName: file.name,
             preferredSymbol: null,
-            ocrText: null,
+            ocrText: localSymbol,
           })
           let nextSignal: StrategyPlan = decision
+          setOcrSymbol(decision.symbol)
           const token = sessionRef.current?.token
           if (token) {
             try {
@@ -212,15 +222,24 @@ export function ChartScannerScreen({
           const connectedNow = Boolean(sessionRef.current?.token)
           handleAfterScan(nextSignal, loadAutoOpenTrades(), connectedNow)
         } catch (err) {
-          // No heuristic / fake Buy·Sell when OpenAI is keyless, unpaid, or down
+          // Symbol from local OCR OK — never invent Buy/Sell
           setSignal(null)
           setExecutePrompt(null)
           setStatus('unavailable')
-          setToast(
-            err instanceof ScannerUnavailableError
-              ? err.message
-              : SCANNER_UNAVAILABLE_MSG,
-          )
+          const msg =
+            err instanceof ScannerUnavailableError ? err.message : SCANNER_UNAVAILABLE_MSG
+          setToast(msg)
+          if (localSymbol) {
+            const next = addScannerHistory({
+              label: localSymbol,
+              source,
+              previewDataUrl: dataUrl,
+              symbol: localSymbol,
+              reason: `OCR · ${msg}`,
+            })
+            setHistory(next)
+            setScanCount(loadScanCount())
+          }
         }
       })()
     }, 900)
@@ -296,39 +315,50 @@ export function ChartScannerScreen({
         </p>
       </div>
 
-      {status === 'unavailable' && (
-        <p className="scanner-unavailable glass" role="status">
-          {SCANNER_UNAVAILABLE_MSG}
-        </p>
-      )}
-
-      {signal && status === 'ready' && (
+      {(ocrSymbol || signal) && (status === 'ready' || status === 'unavailable') && (
         <section
-          className={`scanner-result glass${signal.side === 'Buy' ? ' is-buy' : ' is-sell'}`}
+          className={`scanner-result glass${
+            signal ? (signal.side === 'Buy' ? ' is-buy' : ' is-sell') : ''
+          }`}
           aria-label="Scan result"
         >
           <div className="scanner-result__row">
             <span>Detected symbol</span>
-            <strong>{signal.symbol}</strong>
+            <strong>{signal?.symbol || ocrSymbol}</strong>
           </div>
-          <div className="scanner-result__row">
-            <span>Signal</span>
-            <strong className="scanner-result__side">{signal.side.toUpperCase()}</strong>
-          </div>
-          <div className="scanner-result__reason">
-            <span>Reason</span>
-            <p>
-              {signal.reason}
-              <em className="scanner-result__src">
-                {' '}
-                · OpenAI
-                {signal.ladder
-                  ? ` · RR 1:3 · SL ${signal.ladder.stoploss} · TP1 ${signal.ladder.takeprofits[0]} · TP2 ${signal.ladder.takeprofits[1]} · TP3 ${signal.ladder.takeprofits[2]}`
-                  : ' · RR 1:3 ready'}
-              </em>
-            </p>
-          </div>
+          {signal && status === 'ready' ? (
+            <>
+              <div className="scanner-result__row">
+                <span>Signal</span>
+                <strong className="scanner-result__side">{signal.side.toUpperCase()}</strong>
+              </div>
+              <div className="scanner-result__reason">
+                <span>Reason</span>
+                <p>
+                  {signal.reason}
+                  <em className="scanner-result__src">
+                    {' '}
+                    · OpenAI
+                    {signal.ladder
+                      ? ` · RR 1:3 · SL ${signal.ladder.stoploss} · TP1 ${signal.ladder.takeprofits[0]} · TP2 ${signal.ladder.takeprofits[1]} · TP3 ${signal.ladder.takeprofits[2]}`
+                      : ' · RR 1:3 ready'}
+                  </em>
+                </p>
+              </div>
+            </>
+          ) : (
+            <div className="scanner-result__row">
+              <span>Signal</span>
+              <strong>{SCANNER_UNAVAILABLE_MSG}</strong>
+            </div>
+          )}
         </section>
+      )}
+
+      {status === 'unavailable' && !ocrSymbol && !signal && (
+        <p className="scanner-unavailable glass" role="status">
+          {SCANNER_UNAVAILABLE_MSG}
+        </p>
       )}
 
       <div className="scanner-actions">

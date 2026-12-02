@@ -2,7 +2,7 @@
  * AI trade strategy layer.
  *
  * Same-origin POST /api/strategy/chart (server OPENAI_API_KEY).
- * No heuristic fallback — if OpenAI is missing/unpaid/fails, scanner is unavailable.
+ * Buy/Sell only from OpenAI — no heuristic sides. Symbol OCR is client-side when unfunded.
  */
 import type { AnalyzeChartInput, ScanSignal, TradeSide } from './scannerStore'
 import { buildTpLadder, type TpLadder } from './tradePlan'
