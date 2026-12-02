@@ -1,5 +1,10 @@
-import { useMemo, useState, type FormEvent } from 'react'
-import { BROKERS, type BrokerSession } from '../data/brokers'
+import { useEffect, useMemo, useState, type FormEvent } from 'react'
+import {
+  connectMt5,
+  searchBrokers,
+  type BrokerCompany,
+  type BrokerSession,
+} from '../data/brokers'
 
 type MetaTraderScreenProps = {
   session: BrokerSession | null
@@ -7,58 +12,130 @@ type MetaTraderScreenProps = {
   onDisconnect: () => void
 }
 
+type Step = 'search' | 'connect'
+
 export function MetaTraderScreen({ session, onConnect, onDisconnect }: MetaTraderScreenProps) {
-  const [brokerId, setBrokerId] = useState(BROKERS[0].id)
-  const [server, setServer] = useState(BROKERS[0].servers[0])
+  const [step, setStep] = useState<Step>('search')
+  const [query, setQuery] = useState('')
+  const [results, setResults] = useState<BrokerCompany[]>([])
+  const [searching, setSearching] = useState(false)
+  const [searchError, setSearchError] = useState<string | null>(null)
+  const [selected, setSelected] = useState<BrokerCompany | null>(null)
+  const [server, setServer] = useState('')
   const [login, setLogin] = useState('')
   const [password, setPassword] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
-  const broker = useMemo(
-    () => BROKERS.find((b) => b.id === brokerId) ?? BROKERS[0],
-    [brokerId],
-  )
+  const servers = useMemo(() => selected?.servers ?? [], [selected])
 
-  function onBrokerChange(id: string) {
-    const next = BROKERS.find((b) => b.id === id) ?? BROKERS[0]
-    setBrokerId(next.id)
-    setServer(next.servers[0])
+  useEffect(() => {
+    const q = query.trim()
+    if (q.length < 2) {
+      setResults([])
+      setSearchError(null)
+      setSearching(false)
+      return
+    }
+    let cancelled = false
+    const handle = window.setTimeout(() => {
+      setSearching(true)
+      setSearchError(null)
+      void searchBrokers(q)
+        .then((rows) => {
+          if (cancelled) return
+          setResults(rows)
+        })
+        .catch((err: unknown) => {
+          if (cancelled) return
+          setResults([])
+          setSearchError(err instanceof Error ? err.message : 'Search failed')
+        })
+        .finally(() => {
+          if (!cancelled) setSearching(false)
+        })
+    }, 320)
+    return () => {
+      cancelled = true
+      window.clearTimeout(handle)
+    }
+  }, [query])
+
+  function pickBroker(broker: BrokerCompany) {
+    setSelected(broker)
+    setServer(broker.servers[0]?.name ?? '')
+    setLogin('')
+    setPassword('')
+    setError(null)
+    setStep('connect')
   }
 
-  function handleSubmit(e: FormEvent) {
-    e.preventDefault()
+  function backToSearch() {
+    setStep('search')
     setError(null)
-    if (!login.trim() || !password.trim()) {
-      setError('Login and password are required.')
+    setBusy(false)
+  }
+
+  async function handleSubmit(e: FormEvent) {
+    e.preventDefault()
+    if (!selected) return
+    setError(null)
+    if (!login.trim() || !password.trim() || !server.trim()) {
+      setError('Server, login and password are required.')
       return
     }
     setBusy(true)
-    window.setTimeout(() => {
+    try {
+      const result = await connectMt5({
+        user: login.trim(),
+        password,
+        server: server.trim(),
+      })
+      if (result.ok === false) {
+        setError(result.message)
+        return
+      }
       onConnect({
-        brokerId: broker.id,
-        brokerName: broker.name,
-        server,
+        brokerId: selected.id,
+        brokerName: selected.companyName,
+        server: server.trim(),
         login: login.trim(),
         connectedAt: Date.now(),
+        token: result.token,
+        logoLetter: selected.logoLetter,
       })
       setPassword('')
+      setStep('search')
+      setQuery('')
+      setResults([])
+      setSelected(null)
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Connect failed')
+    } finally {
       setBusy(false)
-    }, 650)
+    }
   }
 
   return (
     <div className="screen screen--brokers">
       <header className="brokers-header">
         <p className="brokers-kicker">MetaTrader 5</p>
-        <h1>Connect broker</h1>
-        <p>Link an MT5 account to run robots on live or demo quotes.</p>
+        <h1>{session ? 'Connected' : step === 'search' ? 'Search Brokers' : 'Connect'}</h1>
+        <p>
+          {session
+            ? 'Your MT5 account is linked to Cyber Pulse robots.'
+            : step === 'search'
+              ? 'Search the live broker directory, then connect with that broker’s servers.'
+              : 'Servers for this broker only. Enter your MT5 login and password.'}
+        </p>
       </header>
 
       {session ? (
         <section className="broker-session glass" aria-label="Connected account">
           <div className="broker-session__top">
-            <span className="broker-session__dot" aria-hidden />
+            <span className="broker-logo" aria-hidden>
+              {session.logoLetter || session.brokerName[0]}
+            </span>
             <div>
               <strong>{session.brokerName}</strong>
               <p>
@@ -70,24 +147,67 @@ export function MetaTraderScreen({ session, onConnect, onDisconnect }: MetaTrade
             Disconnect
           </button>
         </section>
-      ) : (
-        <form className="broker-form glass" onSubmit={handleSubmit}>
-          <label>
-            Broker
-            <select value={brokerId} onChange={(e) => onBrokerChange(e.target.value)}>
-              {BROKERS.map((b) => (
-                <option key={b.id} value={b.id}>
-                  {b.name}
-                </option>
-              ))}
-            </select>
+      ) : step === 'search' ? (
+        <section className="broker-search-panel" aria-label="Search brokers">
+          <label className="broker-search">
+            <span>Search brokers</span>
+            <input
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="e.g. Exness, IC Markets, FTMO"
+              autoComplete="off"
+              autoCorrect="off"
+              spellCheck={false}
+            />
           </label>
+          {searching && <p className="broker-search__status">Searching…</p>}
+          {searchError && <p className="broker-form__error">{searchError}</p>}
+          {!searching && query.trim().length >= 2 && results.length === 0 && !searchError && (
+            <p className="broker-search__status">No brokers matched “{query.trim()}”.</p>
+          )}
+          <ul className="broker-results">
+            {results.map((broker) => (
+              <li key={broker.id}>
+                <button type="button" className="broker-result glass" onClick={() => pickBroker(broker)}>
+                  <span className="broker-logo" aria-hidden>
+                    {broker.logoLetter}
+                  </span>
+                  <span className="broker-result__meta">
+                    <strong>{broker.companyName}</strong>
+                    <em>
+                      {broker.servers.length} server{broker.servers.length === 1 ? '' : 's'}
+                    </em>
+                  </span>
+                  <span className="broker-result__chev" aria-hidden>
+                    →
+                  </span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : (
+        <form className="broker-form glass" onSubmit={(e) => void handleSubmit(e)}>
+          <button type="button" className="broker-back" onClick={backToSearch}>
+            ← Search Brokers
+          </button>
+
+          <div className="broker-picked">
+            <span className="broker-logo broker-logo--lg" aria-hidden>
+              {selected?.logoLetter}
+            </span>
+            <div>
+              <p className="broker-picked__kicker">Selected broker</p>
+              <h2>{selected?.companyName}</h2>
+            </div>
+          </div>
+
           <label>
             Server
-            <select value={server} onChange={(e) => setServer(e.target.value)}>
-              {broker.servers.map((s) => (
-                <option key={s} value={s}>
-                  {s}
+            <select value={server} onChange={(e) => setServer(e.target.value)} required>
+              {servers.map((s) => (
+                <option key={s.name} value={s.name}>
+                  {s.name}
                 </option>
               ))}
             </select>
@@ -116,10 +236,23 @@ export function MetaTraderScreen({ session, onConnect, onDisconnect }: MetaTrade
           </label>
           {error && <p className="broker-form__error">{error}</p>}
           <button type="submit" className="btn btn--primary btn--wide" disabled={busy}>
-            {busy ? 'Connecting…' : 'Connect MT5'}
+            {busy ? 'Connecting…' : 'CONNECT'}
           </button>
-          <p className="broker-form__note">Mock connect only — no credentials leave this device.</p>
         </form>
+      )}
+
+      {busy && (
+        <div className="broker-connecting" role="status" aria-live="polite" aria-label="Connecting">
+          <div className="broker-connecting__card glass-panel">
+            <div className="broker-connecting__spinner" aria-hidden />
+            <p className="broker-connecting__kicker">MetaTrader 5</p>
+            <h2>Connecting…</h2>
+            <p>
+              Linking {selected?.companyName || 'broker'}
+              {server ? ` · ${server}` : ''}
+            </p>
+          </div>
+        </div>
       )}
     </div>
   )
