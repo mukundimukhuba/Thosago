@@ -229,17 +229,21 @@ export function ChartScannerScreen({
           const msg =
             err instanceof ScannerUnavailableError ? err.message : SCANNER_UNAVAILABLE_MSG
           setToast(msg)
-          if (localSymbol) {
-            const next = addScannerHistory({
-              label: localSymbol,
-              source,
-              previewDataUrl: dataUrl,
-              symbol: localSymbol,
-              reason: `OCR · ${msg}`,
-            })
-            setHistory(next)
-            setScanCount(loadScanCount())
+          // Retry OCR once if first pass blank (worker CDN cold start)
+          let symbol = localSymbol
+          if (!symbol) {
+            symbol = await detectSymbolFromChartImage(dataUrl)
+            if (symbol) setOcrSymbol(symbol)
           }
+          const next = addScannerHistory({
+            label: symbol || 'no symbol',
+            source,
+            previewDataUrl: dataUrl,
+            symbol: symbol || undefined,
+            reason: symbol ? `OCR · ${msg}` : `OCR missed · ${msg}`,
+          })
+          setHistory(next)
+          setScanCount(loadScanCount())
         }
       })()
     }, 900)
@@ -315,7 +319,7 @@ export function ChartScannerScreen({
         </p>
       </div>
 
-      {(ocrSymbol || signal) && (status === 'ready' || status === 'unavailable') && (
+      {(status === 'ready' || status === 'unavailable') && (
         <section
           className={`scanner-result glass${
             signal ? (signal.side === 'Buy' ? ' is-buy' : ' is-sell') : ''
@@ -324,7 +328,7 @@ export function ChartScannerScreen({
         >
           <div className="scanner-result__row">
             <span>Detected symbol</span>
-            <strong>{signal?.symbol || ocrSymbol}</strong>
+            <strong>{signal?.symbol || ocrSymbol || '—'}</strong>
           </div>
           {signal && status === 'ready' ? (
             <>
@@ -353,12 +357,6 @@ export function ChartScannerScreen({
             </div>
           )}
         </section>
-      )}
-
-      {status === 'unavailable' && !ocrSymbol && !signal && (
-        <p className="scanner-unavailable glass" role="status">
-          {SCANNER_UNAVAILABLE_MSG}
-        </p>
       )}
 
       <div className="scanner-actions">
