@@ -250,13 +250,15 @@ img {
 .mt-island {
   position: absolute;
   top: max(12px, env(safe-area-inset-top));
-  left: 50%;
-  transform: translateX(-50%);
+  left: 0;
+  right: 0;
+  width: fit-content;
+  max-width: min(72vw, 260px);
+  margin-inline: auto;
   z-index: 5;
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  max-width: min(72vw, 260px);
   padding: 8px 16px 8px 12px;
   border-radius: 999px;
   background: rgba(0, 0, 0, 0.78);
@@ -265,7 +267,7 @@ img {
     0 8px 28px rgba(0, 0, 0, 0.45),
     0 0 18px var(--glow-soft);
   backdrop-filter: blur(16px);
-  animation: brandIn 0.7s cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: islandIn 0.7s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 .mt-island__dot {
@@ -1026,6 +1028,17 @@ img {
   from {
     opacity: 0;
     transform: translateY(16px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes islandIn {
+  from {
+    opacity: 0;
+    transform: translateY(-8px);
   }
   to {
     opacity: 1;
