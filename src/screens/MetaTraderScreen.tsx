@@ -93,10 +93,11 @@ export function MetaTraderScreen({
       setSearching(false)
       return
     }
+    // Mark searching immediately so debounce doesn't flash "No brokers matched"
+    setSearching(true)
+    setSearchError(null)
     let cancelled = false
     const handle = window.setTimeout(() => {
-      setSearching(true)
-      setSearchError(null)
       void searchBrokers(q)
         .then((rows) => {
           if (cancelled) return
