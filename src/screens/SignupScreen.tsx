@@ -1,15 +1,41 @@
-import { useState, type FormEvent } from 'react'
+import { useRef, useState, type FormEvent } from 'react'
+import {
+  findLicenseByKey,
+  saveSession,
+  type ClientSession,
+} from '../data/portalStore'
 
 type SignupScreenProps = {
-  onBack: () => void
-  onContinue?: (details: { name: string; email: string }) => void
+  onOpenPortal: () => void
+  onActivated: (session: ClientSession) => void
 }
 
-export function SignupScreen({ onBack, onContinue }: SignupScreenProps) {
+type Step = 'details' | 'key'
+
+export function SignupScreen({ onOpenPortal, onActivated }: SignupScreenProps) {
+  const [step, setStep] = useState<Step>('details')
   const [name, setName] = useState('')
   const [email, setEmail] = useState('')
+  const [licenseInput, setLicenseInput] = useState('')
+  const [error, setError] = useState<string | null>(null)
+  const logoTaps = useRef(0)
+  const logoTimer = useRef<number | null>(null)
 
-  function onSubmit(e: FormEvent) {
+  function onLogoTap() {
+    logoTaps.current += 1
+    if (logoTimer.current) window.clearTimeout(logoTimer.current)
+    if (logoTaps.current >= 3) {
+      logoTaps.current = 0
+      onOpenPortal()
+      return
+    }
+    logoTimer.current = window.setTimeout(() => {
+      logoTaps.current = 0
+      logoTimer.current = null
+    }, 420)
+  }
+
+  function onDetailsSubmit(e: FormEvent) {
     e.preventDefault()
     const payload = { name: name.trim(), email: email.trim() }
     if (!payload.name || !payload.email) return
@@ -18,46 +44,85 @@ export function SignupScreen({ onBack, onContinue }: SignupScreenProps) {
     } catch {
       /* ignore */
     }
-    onContinue?.(payload)
+    setError(null)
+    setStep('key')
+  }
+
+  function onKeySubmit(e: FormEvent) {
+    e.preventDefault()
+    setError(null)
+    const lic = findLicenseByKey(licenseInput)
+    if (!lic) {
+      setError('Invalid license key. Generate one in Portal first.')
+      return
+    }
+    const session: ClientSession = {
+      licenseId: lic.id,
+      licenseKey: lic.key,
+      eaId: lic.eaId,
+      clientName: name.trim() || lic.name,
+      clientEmail: email.trim() || lic.email,
+    }
+    saveSession(session)
+    onActivated(session)
   }
 
   return (
     <div className="screen screen--signup">
-      <button type="button" className="signup-back" onClick={onBack} aria-label="Back to Home">
-        ‹
-      </button>
-
       <div className="signup-body">
-        <img src="/images/logo.jpg" alt="Cyber Pulse" className="signup-logo" />
+        <button type="button" className="signup-logo-btn" onClick={onLogoTap} aria-label="Cyber Pulse logo">
+          <img src="/images/logo.jpg" alt="" className="signup-logo" />
+        </button>
         <h1 className="signup-brand">Cyber Pulse</h1>
-        <p className="signup-lead">Enter your details</p>
+        <p className="signup-lead">{step === 'details' ? 'Enter your details' : 'Enter license key'}</p>
 
-        <form className="signup-form" onSubmit={onSubmit}>
-          <label>
-            Name
-            <input
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              placeholder="Your name"
-              autoComplete="name"
-              required
-            />
-          </label>
-          <label>
-            Email
-            <input
-              type="email"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              placeholder="you@email.com"
-              autoComplete="email"
-              required
-            />
-          </label>
-          <button type="submit" className="btn btn--primary btn--wide">
-            Continue
-          </button>
-        </form>
+        {step === 'details' ? (
+          <form className="signup-form" onSubmit={onDetailsSubmit}>
+            <label>
+              Name
+              <input
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                placeholder="Your name"
+                autoComplete="name"
+                required
+              />
+            </label>
+            <label>
+              Email
+              <input
+                type="email"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                placeholder="you@email.com"
+                autoComplete="email"
+                required
+              />
+            </label>
+            <button type="submit" className="btn btn--primary btn--wide">
+              CONTINUE
+            </button>
+          </form>
+        ) : (
+          <form className="signup-form" onSubmit={onKeySubmit}>
+            <label>
+              License key
+              <input
+                value={licenseInput}
+                onChange={(e) => setLicenseInput(e.target.value.toUpperCase())}
+                placeholder="CP-XXXX-XXXX-XXXX-XXXX"
+                autoCapitalize="characters"
+                autoCorrect="off"
+                spellCheck={false}
+                required
+              />
+            </label>
+            {error && <p className="signup-error">{error}</p>}
+            <button type="submit" className="btn btn--primary btn--wide">
+              Activate
+            </button>
+          </form>
+        )}
       </div>
     </div>
   )

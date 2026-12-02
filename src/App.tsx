@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useState } from 'react'
 import { BottomNav, type TabId } from './components/BottomNav'
 import type { BrokerSession } from './data/brokers'
+import { loadSession, type ClientSession } from './data/portalStore'
 import { useRobots } from './hooks/useRobots'
+import { EaHubScreen } from './screens/EaHubScreen'
 import { HomeScreen } from './screens/HomeScreen'
 import { MetaTraderScreen } from './screens/MetaTraderScreen'
 import { PortalScreen } from './screens/PortalScreen'
@@ -10,12 +12,11 @@ import { SettingsScreen } from './screens/SettingsScreen'
 import { SignupScreen } from './screens/SignupScreen'
 import { accentById, applyAccent, type AccentId } from './theme/accents'
 
-type HashRoute = 'portal' | 'signup' | null
+type HashRoute = 'portal' | 'signup' | 'ea' | null
 
 function routeFromHash(): HashRoute {
   const raw = window.location.hash.replace(/^#\/?/, '')
-  if (raw === 'portal') return 'portal'
-  if (raw === 'signup') return 'signup'
+  if (raw === 'portal' || raw === 'signup' || raw === 'ea') return raw
   return null
 }
 
@@ -33,6 +34,9 @@ export default function App() {
   const [route, setRoute] = useState<HashRoute>(() =>
     typeof window !== 'undefined' ? routeFromHash() : null,
   )
+  const [clientSession, setClientSession] = useState<ClientSession | null>(() =>
+    typeof window !== 'undefined' ? loadSession() : null,
+  )
   const [botSignal, setBotSignal] = useState<string | null>(null)
   const robotsApi = useRobots()
 
@@ -46,11 +50,21 @@ export default function App() {
 
   useEffect(() => {
     function onHash() {
-      setRoute(routeFromHash())
+      const next = routeFromHash()
+      setRoute(next)
+      if (next === 'ea') {
+        setClientSession(loadSession())
+      }
     }
     window.addEventListener('hashchange', onHash)
     return () => window.removeEventListener('hashchange', onHash)
   }, [])
+
+  useEffect(() => {
+    if (route === null && clientSession && !quotesOpen) {
+      // Keep EA hub as default shell when licensed
+    }
+  }, [route, clientSession, quotesOpen])
 
   function openQuotes(symbol: string) {
     setSelectedSymbols((prev) => (prev.includes(symbol) ? prev : [symbol, ...prev]))
@@ -64,8 +78,11 @@ export default function App() {
 
   function changeTab(next: TabId) {
     setQuotesOpen(false)
-    setRoute(null)
-    if (window.location.hash) clearHash()
+    if (route === 'portal' || route === 'signup') {
+      setRoute(clientSession ? 'ea' : null)
+      if (clientSession) window.location.hash = 'ea'
+      else if (window.location.hash) clearHash()
+    }
     setTab(next)
   }
 
@@ -83,15 +100,23 @@ export default function App() {
   }
 
   function exitPortal(toHome = false) {
+    if (clientSession) {
+      setRoute('ea')
+      window.location.hash = 'ea'
+      if (toHome) setTab('home')
+      else setTab('settings')
+      return
+    }
     setRoute(null)
     clearHash()
     setTab(toHome ? 'home' : 'settings')
   }
 
-  function exitSignup() {
-    setRoute(null)
-    clearHash()
+  function onActivated(session: ClientSession) {
+    setClientSession(session)
+    setRoute('ea')
     setTab('home')
+    window.location.hash = 'ea'
   }
 
   function broadcastSignal(signal: string) {
@@ -101,7 +126,9 @@ export default function App() {
 
   const portalOpen = route === 'portal'
   const signupOpen = route === 'signup'
-  const stageMode = tab === 'home' && !quotesOpen && !portalOpen && !signupOpen
+  const eaHubOpen = route === 'ea' || (Boolean(clientSession) && route !== 'signup' && route !== 'portal')
+  const stageMode =
+    tab === 'home' && !quotesOpen && !portalOpen && !signupOpen && (eaHubOpen || !clientSession)
 
   if (portalOpen) {
     return (
@@ -119,7 +146,7 @@ export default function App() {
       <div className="app-shell" ref={shellRef}>
         <div className="app-atmosphere" aria-hidden />
         <main className="app-main app-main--signup">
-          <SignupScreen onBack={exitSignup} onContinue={exitSignup} />
+          <SignupScreen onOpenPortal={openPortal} onActivated={onActivated} />
         </main>
       </div>
     )
@@ -137,6 +164,15 @@ export default function App() {
               onBack={closeQuotes}
               onDone={closeQuotes}
               brokerConnected={Boolean(brokerSession)}
+            />
+          ) : clientSession ? (
+            <EaHubScreen
+              session={clientSession}
+              robotsApi={robotsApi}
+              portalTarget={shellEl}
+              onOpenQuotes={openQuotes}
+              botSignal={botSignal}
+              onDismissSignal={() => setBotSignal(null)}
             />
           ) : (
             <HomeScreen

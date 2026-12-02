@@ -141,21 +141,6 @@ img {
   flex-direction: column;
 }
 
-.signup-back {
-  width: 40px;
-  height: 40px;
-  border-radius: 50%;
-  border: 1.5px solid var(--pulse);
-  background: rgba(0, 0, 0, 0.35);
-  color: #fff;
-  font-size: 26px;
-  line-height: 1;
-  display: grid;
-  place-items: center;
-  padding-bottom: 2px;
-  align-self: flex-start;
-}
-
 .signup-body {
   flex: 1;
   display: flex;
@@ -163,8 +148,15 @@ img {
   align-items: center;
   justify-content: center;
   gap: 10px;
-  padding: 12px 0 40px;
+  padding: 28px 0 40px;
   text-align: center;
+}
+
+.signup-logo-btn {
+  padding: 0;
+  border: none;
+  background: transparent;
+  border-radius: 24px;
 }
 
 .signup-logo {
@@ -173,6 +165,7 @@ img {
   object-fit: contain;
   filter: drop-shadow(0 0 24px var(--glow-soft));
   margin-bottom: 6px;
+  border-radius: 22px;
 }
 
 .signup-brand {
@@ -225,6 +218,31 @@ img {
 .signup-form input:focus {
   border-color: var(--pulse);
   box-shadow: 0 0 0 3px var(--glow-soft);
+}
+
+.signup-error {
+  margin: 0;
+  color: #ff5c6c;
+  font-size: 13px;
+  text-transform: none;
+  letter-spacing: 0;
+}
+
+.mt-hero__img--ea {
+  object-fit: cover;
+  object-position: center center;
+}
+
+.mt-action--static {
+  pointer-events: none;
+  opacity: 1;
+}
+
+.mt-action__ea-thumb {
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  object-fit: cover;
 }
 
 /* —— Portal —— */

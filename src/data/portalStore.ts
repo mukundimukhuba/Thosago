@@ -39,6 +39,41 @@ export function loadEAs(): PulseEA[] {
 
 export function saveEAs(eas: PulseEA[]) {
   writeJson(EA_KEY, eas)
+  window.dispatchEvent(new CustomEvent('cyber-pulse-eas-updated'))
+}
+
+export function findLicenseByKey(raw: string): LicenseKey | null {
+  const normalized = raw.trim().toUpperCase().replace(/\s+/g, '')
+  if (!normalized) return null
+  return (
+    loadLicenses().find((lic) => lic.key.toUpperCase().replace(/\s+/g, '') === normalized) ?? null
+  )
+}
+
+export function getEAById(id: string): PulseEA | null {
+  return loadEAs().find((ea) => ea.id === id) ?? null
+}
+
+export type ClientSession = {
+  licenseId: string
+  licenseKey: string
+  eaId: string
+  clientName: string
+  clientEmail: string
+}
+
+const SESSION_KEY = 'cyber-pulse-session-v1'
+
+export function loadSession(): ClientSession | null {
+  return readJson<ClientSession | null>(SESSION_KEY, null)
+}
+
+export function saveSession(session: ClientSession | null) {
+  if (!session) {
+    localStorage.removeItem(SESSION_KEY)
+    return
+  }
+  writeJson(SESSION_KEY, session)
 }
 
 export function loadLicenses(): LicenseKey[] {
