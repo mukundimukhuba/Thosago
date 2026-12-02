@@ -8,6 +8,7 @@ type HomeScreenProps = {
   robotsApi: RobotsApi
   portalTarget?: HTMLElement | null
   onOpenQuotes: (symbol: string) => void
+  onOpenSignup: () => void
   botSignal?: string | null
   onDismissSignal?: () => void
 }
@@ -16,10 +17,11 @@ export function HomeScreen({
   robotsApi,
   portalTarget,
   onOpenQuotes,
+  onOpenSignup,
   botSignal = null,
   onDismissSignal,
 }: HomeScreenProps) {
-  const { robots, start, stop, remove, add } = robotsApi
+  const { robots, start, stop, add } = robotsApi
   const [sheet, setSheet] = useState<'add' | 'host' | null>(null)
 
   const active = robots[0] ?? null
@@ -38,11 +40,6 @@ export function HomeScreen({
     const symbol = active?.symbol ?? 'XAUUSD'
     if (active) robotsApi.quotes(active.id)
     onOpenQuotes(symbol)
-  }
-
-  function onRemove() {
-    if (!active) return
-    remove(active.id)
   }
 
   return (
@@ -97,8 +94,7 @@ export function HomeScreen({
             <button
               type="button"
               className="mt-action mt-action--compact"
-              onClick={onRemove}
-              disabled={!active}
+              onClick={onOpenSignup}
             >
               <span className="mt-action__icon" aria-hidden>
                 <svg viewBox="0 0 24 24" width="18" height="18" fill="none">

@@ -7,10 +7,20 @@ import { MetaTraderScreen } from './screens/MetaTraderScreen'
 import { PortalScreen } from './screens/PortalScreen'
 import { QuotesScreen } from './screens/QuotesScreen'
 import { SettingsScreen } from './screens/SettingsScreen'
+import { SignupScreen } from './screens/SignupScreen'
 import { accentById, applyAccent, type AccentId } from './theme/accents'
 
-function portalFromHash() {
-  return window.location.hash.replace(/^#\/?/, '') === 'portal'
+type HashRoute = 'portal' | 'signup' | null
+
+function routeFromHash(): HashRoute {
+  const raw = window.location.hash.replace(/^#\/?/, '')
+  if (raw === 'portal') return 'portal'
+  if (raw === 'signup') return 'signup'
+  return null
+}
+
+function clearHash() {
+  history.replaceState(null, '', window.location.pathname + window.location.search)
 }
 
 export default function App() {
@@ -20,8 +30,8 @@ export default function App() {
   const [selectedSymbols, setSelectedSymbols] = useState<string[]>(['XAUUSD'])
   const [brokerSession, setBrokerSession] = useState<BrokerSession | null>(null)
   const [accentId, setAccentId] = useState<AccentId>('crimson')
-  const [portalOpen, setPortalOpen] = useState(() =>
-    typeof window !== 'undefined' ? portalFromHash() : false,
+  const [route, setRoute] = useState<HashRoute>(() =>
+    typeof window !== 'undefined' ? routeFromHash() : null,
   )
   const [botSignal, setBotSignal] = useState<string | null>(null)
   const robotsApi = useRobots()
@@ -36,7 +46,7 @@ export default function App() {
 
   useEffect(() => {
     function onHash() {
-      setPortalOpen(portalFromHash())
+      setRoute(routeFromHash())
     }
     window.addEventListener('hashchange', onHash)
     return () => window.removeEventListener('hashchange', onHash)
@@ -54,23 +64,34 @@ export default function App() {
 
   function changeTab(next: TabId) {
     setQuotesOpen(false)
-    setPortalOpen(false)
-    if (window.location.hash) {
-      history.replaceState(null, '', window.location.pathname + window.location.search)
-    }
+    setRoute(null)
+    if (window.location.hash) clearHash()
     setTab(next)
   }
 
   function openPortal() {
     setQuotesOpen(false)
-    setPortalOpen(true)
+    setRoute('portal')
     window.location.hash = 'portal'
   }
 
+  function openSignup() {
+    setQuotesOpen(false)
+    setBotSignal(null)
+    setRoute('signup')
+    window.location.hash = 'signup'
+  }
+
   function exitPortal(toHome = false) {
-    setPortalOpen(false)
-    history.replaceState(null, '', window.location.pathname + window.location.search)
+    setRoute(null)
+    clearHash()
     setTab(toHome ? 'home' : 'settings')
+  }
+
+  function exitSignup() {
+    setRoute(null)
+    clearHash()
+    setTab('home')
   }
 
   function broadcastSignal(signal: string) {
@@ -78,7 +99,9 @@ export default function App() {
     exitPortal(true)
   }
 
-  const stageMode = tab === 'home' && !quotesOpen && !portalOpen
+  const portalOpen = route === 'portal'
+  const signupOpen = route === 'signup'
+  const stageMode = tab === 'home' && !quotesOpen && !portalOpen && !signupOpen
 
   if (portalOpen) {
     return (
@@ -86,6 +109,17 @@ export default function App() {
         <div className="app-atmosphere" aria-hidden />
         <main className="app-main app-main--portal">
           <PortalScreen onExit={() => exitPortal(false)} onBroadcastSignal={broadcastSignal} />
+        </main>
+      </div>
+    )
+  }
+
+  if (signupOpen) {
+    return (
+      <div className="app-shell" ref={shellRef}>
+        <div className="app-atmosphere" aria-hidden />
+        <main className="app-main app-main--signup">
+          <SignupScreen onBack={exitSignup} onContinue={exitSignup} />
         </main>
       </div>
     )
@@ -109,6 +143,7 @@ export default function App() {
               robotsApi={robotsApi}
               portalTarget={shellEl}
               onOpenQuotes={openQuotes}
+              onOpenSignup={openSignup}
               botSignal={botSignal}
               onDismissSignal={() => setBotSignal(null)}
             />
