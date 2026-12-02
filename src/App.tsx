@@ -313,6 +313,7 @@ export default function App() {
               onOpenQuotes={openQuotes}
               onRevoked={onLicenseRevoked}
               onOpenScanner={openScanner}
+              brokerSession={brokerSession}
               botSignal={botSignal}
               onDismissSignal={() => setBotSignal(null)}
             />

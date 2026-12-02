@@ -158,7 +158,7 @@ export function ChartScannerScreen({
           ←
         </button>
         <div className="scanner-top__titles">
-          <p className="scanner-kicker">Edges</p>
+          <p className="scanner-kicker">POWERED BY CYBER PULSE</p>
           <h1>Chart Scanner</h1>
         </div>
         <div className="scanner-count" aria-label={`${scanCount} scans`}>

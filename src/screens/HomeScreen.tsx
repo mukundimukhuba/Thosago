@@ -117,7 +117,7 @@ export function HomeScreen({
           </div>
         </div>
 
-        <p className="mt-powered">POWERED BY Pulse Core</p>
+        <p className="mt-powered">POWERED BY CYBER PULSE</p>
 
         <div className="mt-dock glass-panel">
           <div className="mt-dock__add-block">

@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react'
 import { AddRobotSheet } from '../components/AddRobotSheet'
 import { ChartScannerFab } from '../components/ChartScannerFab'
+import { StartPulsePopup } from '../components/StartPulsePopup'
+import type { BrokerSession } from '../data/brokers'
 import {
   getEAById,
   revokeLicenseKey,
@@ -19,6 +21,7 @@ type EaHubScreenProps = {
   onOpenQuotes: (symbol: string) => void
   onRevoked: () => void
   onOpenScanner: () => void
+  brokerSession?: BrokerSession | null
   botSignal?: string | null
   onDismissSignal?: () => void
 }
@@ -30,12 +33,14 @@ export function EaHubScreen({
   onOpenQuotes,
   onRevoked,
   onOpenScanner,
+  brokerSession = null,
   botSignal = null,
   onDismissSignal,
 }: EaHubScreenProps) {
   const { robots, start, stop, add } = robotsApi
   const [sheet, setSheet] = useState<'add' | 'host' | null>(null)
   const [confirmRemove, setConfirmRemove] = useState(false)
+  const [pulseOpen, setPulseOpen] = useState(false)
   const [ea, setEa] = useState<PulseEA | null>(() => getEAById(session.eaId))
 
   useEffect(() => {
@@ -59,12 +64,12 @@ export function EaHubScreen({
   const defaultSymbol = ea?.symbols[0] ?? active?.symbol ?? 'XAUUSD'
 
   function onStart() {
-    if (!active) {
-      setSheet('add')
+    if (active?.status === 'running') {
+      stop(active.id)
       return
     }
-    if (active.status === 'running') stop(active.id)
-    else start(active.id)
+    if (active) start(active.id)
+    setPulseOpen(true)
   }
 
   function onQuotes() {
@@ -152,7 +157,7 @@ export function EaHubScreen({
           </div>
         </div>
 
-        <p className="mt-powered">POWERED BY Pulse Core</p>
+        <p className="mt-powered">POWERED BY CYBER PULSE</p>
 
         <div className="mt-dock glass-panel">
           <div className="mt-dock__add-block">
@@ -180,6 +185,16 @@ export function EaHubScreen({
         onSubmit={(name, symbol, hosted) => add(name || hubName, symbol || defaultSymbol, hosted)}
         portalTarget={portalTarget}
       />
+
+      {pulseOpen && (
+        <StartPulsePopup
+          eaName={hubName}
+          eaImage={hubImage}
+          seedKey={session.eaId || session.licenseId}
+          brokerSession={brokerSession}
+          onClose={() => setPulseOpen(false)}
+        />
+      )}
 
       {confirmRemove && (
         <div className="signal-toast" role="alertdialog" aria-label="Revoke license key">
