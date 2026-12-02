@@ -3,6 +3,8 @@ import { ControlBotPanel } from '../portal/ControlBotPanel'
 import { GenerateKeyPanel } from '../portal/GenerateKeyPanel'
 import { KeyStatsPanel } from '../portal/KeyStatsPanel'
 import { ManageEAsPanel } from '../portal/ManageEAsPanel'
+import { MentorsPanel } from '../portal/MentorsPanel'
+import { SubscriptionPanel } from '../portal/SubscriptionPanel'
 import {
   loadEAs,
   loadLicenses,
@@ -34,8 +36,8 @@ const MENU: MenuSection[] = [
   {
     title: 'Management',
     items: [
-      { id: 'users', label: 'My Users', icon: '▣' },
-      { id: 'licences', label: 'Licences', icon: '⬡' },
+      { id: 'mentors', label: 'Mentors', icon: '▣' },
+      { id: 'subscription', label: 'Subscription', icon: '⬡' },
     ],
   },
   {
@@ -91,8 +93,8 @@ export function PortalScreen({ onExit, onBroadcastSignal }: PortalScreenProps) {
     eas: 'Manage EAs',
     stats: 'Key Stats',
     control: 'Control Bot',
-    users: 'My Users',
-    licences: 'Licences',
+    mentors: 'Mentors',
+    subscription: 'Subscription',
     reactivate: 'Re-Activate Key',
     affiliate: 'Affiliate Portal',
   }
@@ -200,11 +202,10 @@ export function PortalScreen({ onExit, onBroadcastSignal }: PortalScreenProps) {
           }}
         />
       )}
+      {activeItem === 'mentors' && <MentorsPanel />}
+      {activeItem === 'subscription' && <SubscriptionPanel />}
 
-      {(activeItem === 'users' ||
-        activeItem === 'licences' ||
-        activeItem === 'reactivate' ||
-        activeItem === 'affiliate') && (
+      {(activeItem === 'reactivate' || activeItem === 'affiliate') && (
         <p className="portal-empty glass">Coming soon — mock shell for {titles[activeItem]}.</p>
       )}
 

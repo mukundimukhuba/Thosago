@@ -4,13 +4,15 @@ export type PortalAdminSession = {
   role: 'super' | 'mentor'
 }
 
+export type ReviewStatus = 'pending' | 'approved' | 'declined'
+
 export type PortalSignupRequest = {
   id: string
   name: string
   email: string
   password: string
   contact: string
-  status: 'pending' | 'approved' | 'rejected'
+  status: ReviewStatus
   createdAt: number
 }
 
@@ -42,6 +44,12 @@ function normEmail(email: string) {
   return email.trim().toLowerCase()
 }
 
+function migrateStatus(status: string): ReviewStatus {
+  if (status === 'approved') return 'approved'
+  if (status === 'declined' || status === 'rejected') return 'declined'
+  return 'pending'
+}
+
 export function loadPortalAdmin(): PortalAdminSession | null {
   return readJson<PortalAdminSession | null>(ADMIN_SESSION_KEY, null)
 }
@@ -55,17 +63,27 @@ export function savePortalAdmin(session: PortalAdminSession | null) {
 }
 
 export function loadPortalSignups(): PortalSignupRequest[] {
-  return readJson<PortalSignupRequest[]>(SIGNUPS_KEY, [])
+  return readJson<PortalSignupRequest[]>(SIGNUPS_KEY, []).map((s) => ({
+    ...s,
+    status: migrateStatus(s.status),
+  }))
 }
 
 export function savePortalSignups(list: PortalSignupRequest[]) {
   writeJson(SIGNUPS_KEY, list)
+  window.dispatchEvent(new CustomEvent('cyber-pulse-mentors-updated'))
+}
+
+export function setMentorStatus(id: string, status: ReviewStatus) {
+  const list = loadPortalSignups().map((s) => (s.id === id ? { ...s, status } : s))
+  savePortalSignups(list)
+  return list
 }
 
 export function tryPortalLogin(
   email: string,
   password: string,
-): { ok: true; session: PortalAdminSession } | { ok: false; reason: 'invalid' | 'pending' } {
+): { ok: true; session: PortalAdminSession } | { ok: false; reason: 'invalid' | 'pending' | 'declined' } {
   const e = normEmail(email)
   const p = password
 
@@ -83,6 +101,9 @@ export function tryPortalLogin(
         ok: true,
         session: { email: signup.email, name: signup.name, role: 'mentor' },
       }
+    }
+    if (signup.status === 'declined') {
+      return { ok: false, reason: 'declined' }
     }
     return { ok: false, reason: 'pending' }
   }

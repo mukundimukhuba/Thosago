@@ -36,6 +36,10 @@ export function PortalAuthScreen({ onAuthed, onBackToSite }: PortalAuthScreenPro
       setMode('pending')
       return
     }
+    if (result.reason === 'declined') {
+      setError('This mentor account was declined.')
+      return
+    }
     setError('Invalid email or password.')
   }
 

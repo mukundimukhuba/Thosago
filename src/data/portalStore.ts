@@ -101,3 +101,63 @@ export function fileToDataUrl(file: File): Promise<string> {
     reader.readAsDataURL(file)
   })
 }
+
+export type ClientSubscriptionStatus = 'pending' | 'approved' | 'declined'
+
+export type ClientSubscription = {
+  id: string
+  name: string
+  email: string
+  status: ClientSubscriptionStatus
+  createdAt: number
+}
+
+const CLIENT_SUB_KEY = 'cyber-pulse-client-subs-v1'
+
+function migrateClientStatus(status: string): ClientSubscriptionStatus {
+  if (status === 'approved') return 'approved'
+  if (status === 'declined' || status === 'rejected') return 'declined'
+  return 'pending'
+}
+
+export function loadClientSubscriptions(): ClientSubscription[] {
+  return readJson<ClientSubscription[]>(CLIENT_SUB_KEY, []).map((s) => ({
+    ...s,
+    status: migrateClientStatus(s.status),
+  }))
+}
+
+export function saveClientSubscriptions(list: ClientSubscription[]) {
+  writeJson(CLIENT_SUB_KEY, list)
+  window.dispatchEvent(new CustomEvent('cyber-pulse-subs-updated'))
+}
+
+export function submitClientSignup(name: string, email: string): ClientSubscription {
+  const list = loadClientSubscriptions()
+  const norm = email.trim().toLowerCase()
+  const existing = list.find((s) => s.email.trim().toLowerCase() === norm)
+  if (existing) {
+    const next = list.map((s) =>
+      s.id === existing.id
+        ? { ...s, name: name.trim() || s.name, email: email.trim() || s.email }
+        : s,
+    )
+    saveClientSubscriptions(next)
+    return next.find((s) => s.id === existing.id)!
+  }
+  const row: ClientSubscription = {
+    id: `cs-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 5)}`,
+    name: name.trim(),
+    email: email.trim(),
+    status: 'pending',
+    createdAt: Date.now(),
+  }
+  saveClientSubscriptions([row, ...list])
+  return row
+}
+
+export function setClientSubscriptionStatus(id: string, status: ClientSubscriptionStatus) {
+  const list = loadClientSubscriptions().map((s) => (s.id === id ? { ...s, status } : s))
+  saveClientSubscriptions(list)
+  return list
+}

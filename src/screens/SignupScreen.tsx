@@ -2,6 +2,7 @@ import { useRef, useState, type FormEvent } from 'react'
 import {
   findLicenseByKey,
   saveSession,
+  submitClientSignup,
   type ClientSession,
 } from '../data/portalStore'
 
@@ -41,6 +42,7 @@ export function SignupScreen({ onOpenPortal, onActivated }: SignupScreenProps) {
     if (!payload.name || !payload.email) return
     try {
       localStorage.setItem('cyber-pulse-signup-v1', JSON.stringify(payload))
+      submitClientSignup(payload.name, payload.email)
     } catch {
       /* ignore */
     }
