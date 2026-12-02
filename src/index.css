@@ -345,6 +345,31 @@ img {
   max-width: 260px;
 }
 
+.scanner-symbol {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 12px 14px;
+  border-radius: 14px;
+}
+
+.scanner-symbol span {
+  font-size: 11px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--text-mute);
+}
+
+.scanner-symbol select {
+  width: 100%;
+  border: 1px solid var(--stroke);
+  border-radius: 10px;
+  background: rgba(0, 0, 0, 0.35);
+  color: var(--text);
+  padding: 10px 12px;
+  font: inherit;
+}
+
 .scanner-result {
   display: flex;
   flex-direction: column;
