@@ -1,5 +1,15 @@
 import { useEffect, useRef, useState } from 'react'
-import { eaTradeComment, orderSendMarket, type BrokerSession } from '../data/brokers'
+import {
+  attachTpLadder,
+  decideTradeStrategy,
+  type StrategyPlan,
+} from '../data/aiStrategy'
+import {
+  eaTradeComment,
+  getQuote,
+  orderSendMarket,
+  type BrokerSession,
+} from '../data/brokers'
 import { ALLOWED_SYMBOLS, type SelectedSymbolConfig } from '../data/quotes'
 import {
   addScannerHistory,
@@ -7,11 +17,10 @@ import {
   loadAutoOpenTrades,
   loadScanCount,
   loadScannerHistory,
-  analyzeChart,
   saveAutoOpenTrades,
-  type ScanSignal,
   type ScannerHistoryItem,
 } from '../data/scannerStore'
+import { splitLotsForLegs, type TpLadder } from '../data/tradePlan'
 
 type ChartScannerScreenProps = {
   onBack: () => void
@@ -24,7 +33,7 @@ type ChartScannerScreenProps = {
 type RadarStatus = 'idle' | 'initialising' | 'scanning' | 'ready'
 
 type ExecutePrompt = {
-  signal: ScanSignal
+  signal: StrategyPlan
   note?: string
 }
 
@@ -59,7 +68,7 @@ export function ChartScannerScreen({
   const [history, setHistory] = useState<ScannerHistoryItem[]>(() => loadScannerHistory())
   const [scanCount, setScanCount] = useState(() => loadScanCount())
   const [preferredSymbol, setPreferredSymbol] = useState(() => loadPreferredSymbol())
-  const [signal, setSignal] = useState<ScanSignal | null>(null)
+  const [signal, setSignal] = useState<StrategyPlan | null>(null)
   const [executePrompt, setExecutePrompt] = useState<ExecutePrompt | null>(null)
   const [toast, setToast] = useState<string | null>(null)
   const [sending, setSending] = useState(false)
@@ -95,20 +104,47 @@ export function ChartScannerScreen({
     return Math.max(1, Math.min(20, row?.trades ?? 1))
   }
 
-  async function sendSignalOrders(nextSignal: ScanSignal): Promise<string> {
+  async function resolveLadder(nextSignal: StrategyPlan): Promise<TpLadder | undefined> {
+    if (nextSignal.ladder) return nextSignal.ladder
+    const token = sessionRef.current?.token
+    if (!token) return undefined
+    try {
+      const quote = await getQuote(token, nextSignal.symbol)
+      const entry =
+        nextSignal.side === 'Buy'
+          ? Number(quote.ask ?? quote.bid)
+          : Number(quote.bid ?? quote.ask)
+      if (!Number.isFinite(entry) || entry <= 0) return undefined
+      return attachTpLadder(nextSignal, entry).ladder
+    } catch {
+      return undefined
+    }
+  }
+
+  async function sendSignalOrders(nextSignal: StrategyPlan): Promise<string> {
     const token = sessionRef.current?.token
     if (!token) throw new Error('Connect MT5 to send orders')
-    const volume = lotForSymbol(nextSignal.symbol)
-    const count = tradesForSymbol(nextSignal.symbol)
+    const lot = lotForSymbol(nextSignal.symbol)
+    const count = Math.min(3, tradesForSymbol(nextSignal.symbol))
+    // 1 leg → TP3 (full 1:3); 2 → TP2+TP3; 3 → TP1+TP2+TP3
+    const tpIndexes =
+      count >= 3 ? [0, 1, 2] : count === 2 ? [1, 2] : [2]
+    const volumes = splitLotsForLegs(lot * tpIndexes.length, tpIndexes.length)
+    const ladder = await resolveLadder(nextSignal)
     const tickets: number[] = []
     let resolvedSymbol = nextSignal.symbol
-    for (let i = 0; i < count; i += 1) {
+    for (let i = 0; i < tpIndexes.length; i += 1) {
+      const tpIdx = tpIndexes[i]
+      const tp = ladder?.takeprofits[tpIdx]
       const result = await orderSendMarket({
         token,
         symbol: nextSignal.symbol,
         side: nextSignal.side,
-        volume,
-        comment: commentRef.current,
+        volume: volumes[i],
+        comment: `${commentRef.current}|TP${tpIdx + 1}`,
+        stoploss: ladder?.stoploss,
+        takeprofit: tp,
+        enforceOneWay: true,
       })
       if (result.symbol) resolvedSymbol = result.symbol
       if (result.ticket) tickets.push(result.ticket)
@@ -116,10 +152,13 @@ export function ChartScannerScreen({
     const ticketNote = tickets.length ? ` · #${tickets.join(', #')}` : ''
     const symNote =
       resolvedSymbol !== nextSignal.symbol ? ` → ${resolvedSymbol}` : ''
-    return `${nextSignal.side.toUpperCase()} ${nextSignal.symbol}${symNote} ×${count} @ ${volume}${ticketNote}`
+    const tpNote = ladder
+      ? ` · SL ${ladder.stoploss} · TP1 ${ladder.takeprofits[0]} / TP2 ${ladder.takeprofits[1]} / TP3 ${ladder.takeprofits[2]}`
+      : ''
+    return `${nextSignal.side.toUpperCase()} ${nextSignal.symbol}${symNote} ×${volumes.length} @ ${volumes.join('+')}${tpNote}${ticketNote}`
   }
 
-  function handleAfterScan(nextSignal: ScanSignal, auto: boolean, connected: boolean) {
+  function handleAfterScan(nextSignal: StrategyPlan, auto: boolean, connected: boolean) {
     if (auto && connected) {
       setSending(true)
       void sendSignalOrders(nextSignal)
@@ -153,12 +192,26 @@ export function ChartScannerScreen({
     window.setTimeout(() => {
       void (async () => {
         const pref = preferredRef.current
-        const nextSignal = await analyzeChart({
+        const decision = await decideTradeStrategy({
           dataUrl,
           fileName: file.name,
           preferredSymbol: pref === 'AUTO' ? null : pref,
           ocrText: file.name,
         })
+        let nextSignal: StrategyPlan = decision
+        const token = sessionRef.current?.token
+        if (token) {
+          try {
+            const quote = await getQuote(token, decision.symbol)
+            const entry =
+              decision.side === 'Buy'
+                ? Number(quote.ask ?? quote.bid)
+                : Number(quote.bid ?? quote.ask)
+            nextSignal = attachTpLadder(decision, entry)
+          } catch {
+            nextSignal = decision
+          }
+        }
         setSignal(nextSignal)
         const next = addScannerHistory({
           label: `${nextSignal.side} ${nextSignal.symbol}`,
@@ -166,7 +219,7 @@ export function ChartScannerScreen({
           previewDataUrl: dataUrl,
           symbol: nextSignal.symbol,
           side: nextSignal.side,
-          reason: nextSignal.reason,
+          reason: `${nextSignal.reason} · ${nextSignal.source}`,
         })
         setHistory(next)
         setScanCount(loadScanCount())
@@ -280,7 +333,16 @@ export function ChartScannerScreen({
           </div>
           <div className="scanner-result__reason">
             <span>Reason</span>
-            <p>{signal.reason}</p>
+            <p>
+              {signal.reason}
+              <em className="scanner-result__src">
+                {' '}
+                · {signal.source === 'openai' ? 'OpenAI' : 'Heuristic'}
+                {signal.ladder
+                  ? ` · RR 1:3 · SL ${signal.ladder.stoploss} · TP1 ${signal.ladder.takeprofits[0]} · TP2 ${signal.ladder.takeprofits[1]} · TP3 ${signal.ladder.takeprofits[2]}`
+                  : ' · RR 1:3 ready'}
+              </em>
+            </p>
           </div>
         </section>
       )}

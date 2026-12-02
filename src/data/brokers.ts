@@ -1,4 +1,5 @@
 import { brokerLogoUrl } from './brokerLogos'
+import { symbolBase } from './tradePlan'
 
 export type BrokerServer = {
   name: string
@@ -296,22 +297,85 @@ export async function resolveBrokerSymbol(token: string, symbol: string): Promis
   }
 }
 
+export type OpenedPosition = {
+  ticket?: number
+  symbol?: string | null
+  lots?: number
+  profit?: number
+  /** 0=Buy, 1=Sell, … */
+  orderType?: number
+  openPrice?: number
+  stopLoss?: number
+  takeProfit?: number
+}
+
+export async function listOpenedOrders(token: string): Promise<OpenedPosition[]> {
+  const data = await mt5Json<OpenedPosition[] | unknown>('/OpenedOrders', token)
+  return Array.isArray(data) ? (data as OpenedPosition[]) : []
+}
+
+function sideFromOrderType(orderType: number | undefined): OrderSide | null {
+  if (orderType === 0 || orderType === 2 || orderType === 4 || orderType === 6) return 'Buy'
+  if (orderType === 1 || orderType === 3 || orderType === 5 || orderType === 7) return 'Sell'
+  return null
+}
+
+/** Positions on the same instrument family (XAUUSD ≈ XAUUSD.cent). */
+export function openedOnSymbol(opened: OpenedPosition[], symbol: string): OpenedPosition[] {
+  const want = symbolBase(symbol)
+  return opened.filter((row) => symbolBase(String(row.symbol || '')) === want)
+}
+
+/**
+ * Never open Buy+Sell on the same symbol at once.
+ * Throws if an opposite-side market position already exists.
+ */
+export function assertOneWaySymbol(
+  opened: OpenedPosition[],
+  symbol: string,
+  side: OrderSide,
+): void {
+  const same = openedOnSymbol(opened, symbol)
+  const opposite = same.find((row) => {
+    const existing = sideFromOrderType(row.orderType)
+    return existing && existing !== side
+  })
+  if (opposite) {
+    const existing = sideFromOrderType(opposite.orderType)
+    throw new Error(
+      `Blocked: ${existing} already open on ${opposite.symbol || symbol} (#${opposite.ticket ?? '?'}) — close it before opening ${side}`,
+    )
+  }
+}
+
 export async function orderSendMarket(input: {
   token: string
   symbol: string
   side: OrderSide
   volume: number
   comment?: string
+  stoploss?: number
+  takeprofit?: number
+  /** When true (default), refuse opposite-side opens on the same symbol. */
+  enforceOneWay?: boolean
 }): Promise<OrderSendResult> {
   const volume = Math.max(0.01, Math.min(100, Number(input.volume) || 0.01))
   const operation = input.side === 'Buy' ? 0 : 1
   const symbol = await resolveBrokerSymbol(input.token, input.symbol)
+
+  if (input.enforceOneWay !== false) {
+    const opened = await listOpenedOrders(input.token).catch(() => [] as OpenedPosition[])
+    assertOneWaySymbol(opened, symbol, input.side)
+  }
+
   const params = new URLSearchParams({
     symbol,
     operation: String(operation),
     volume: String(volume),
   })
   if (input.comment) params.set('comment', input.comment)
+  if (Number.isFinite(input.stoploss)) params.set('stoploss', String(input.stoploss))
+  if (Number.isFinite(input.takeprofit)) params.set('takeprofit', String(input.takeprofit))
   const result = await mt5Json<OrderSendResult>(`/OrderSendSafe?${params.toString()}`, input.token)
   return { ...result, symbol: result.symbol || symbol }
 }
