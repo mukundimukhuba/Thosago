@@ -8,9 +8,17 @@ type HomeScreenProps = {
   robotsApi: RobotsApi
   portalTarget?: HTMLElement | null
   onOpenQuotes: (symbol: string) => void
+  botSignal?: string | null
+  onDismissSignal?: () => void
 }
 
-export function HomeScreen({ robotsApi, portalTarget, onOpenQuotes }: HomeScreenProps) {
+export function HomeScreen({
+  robotsApi,
+  portalTarget,
+  onOpenQuotes,
+  botSignal = null,
+  onDismissSignal,
+}: HomeScreenProps) {
   const { robots, start, stop, remove, add } = robotsApi
   const [sheet, setSheet] = useState<'add' | 'host' | null>(null)
 
@@ -136,6 +144,18 @@ export function HomeScreen({ robotsApi, portalTarget, onOpenQuotes }: HomeScreen
         onSubmit={add}
         portalTarget={portalTarget}
       />
+
+      {botSignal && (
+        <div className="signal-toast" role="alertdialog" aria-label="Bot signal">
+          <div className="signal-toast__card glass-panel">
+            <p className="signal-toast__kicker">Control Bot</p>
+            <p className="signal-toast__msg">{botSignal}</p>
+            <button type="button" className="btn btn--primary" onClick={onDismissSignal}>
+              Dismiss
+            </button>
+          </div>
+        </div>
+      )}
     </div>
   )
 }

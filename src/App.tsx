@@ -23,6 +23,7 @@ export default function App() {
   const [portalOpen, setPortalOpen] = useState(() =>
     typeof window !== 'undefined' ? portalFromHash() : false,
   )
+  const [botSignal, setBotSignal] = useState<string | null>(null)
   const robotsApi = useRobots()
 
   const shellRef = useCallback((node: HTMLDivElement | null) => {
@@ -66,10 +67,15 @@ export default function App() {
     window.location.hash = 'portal'
   }
 
-  function exitPortal() {
+  function exitPortal(toHome = false) {
     setPortalOpen(false)
     history.replaceState(null, '', window.location.pathname + window.location.search)
-    setTab('settings')
+    setTab(toHome ? 'home' : 'settings')
+  }
+
+  function broadcastSignal(signal: string) {
+    setBotSignal(signal)
+    exitPortal(true)
   }
 
   const stageMode = tab === 'home' && !quotesOpen && !portalOpen
@@ -79,7 +85,7 @@ export default function App() {
       <div className="app-shell" ref={shellRef}>
         <div className="app-atmosphere" aria-hidden />
         <main className="app-main app-main--portal">
-          <PortalScreen onExit={exitPortal} />
+          <PortalScreen onExit={() => exitPortal(false)} onBroadcastSignal={broadcastSignal} />
         </main>
       </div>
     )
@@ -103,6 +109,8 @@ export default function App() {
               robotsApi={robotsApi}
               portalTarget={shellEl}
               onOpenQuotes={openQuotes}
+              botSignal={botSignal}
+              onDismissSignal={() => setBotSignal(null)}
             />
           )}
         </div>

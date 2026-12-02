@@ -1,7 +1,20 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
+import { ControlBotPanel } from '../portal/ControlBotPanel'
+import { GenerateKeyPanel } from '../portal/GenerateKeyPanel'
+import { KeyStatsPanel } from '../portal/KeyStatsPanel'
+import { ManageEAsPanel } from '../portal/ManageEAsPanel'
+import {
+  loadEAs,
+  loadLicenses,
+  saveEAs,
+  saveLicenses,
+  type LicenseKey,
+  type PulseEA,
+} from '../data/portalStore'
 
 type PortalScreenProps = {
   onExit: () => void
+  onBroadcastSignal: (signal: string) => void
 }
 
 type MenuItem = { id: string; label: string; icon: string }
@@ -35,22 +48,50 @@ const MENU: MenuSection[] = [
   },
 ]
 
-const MOCK = {
-  licencesUsed: 2,
-  licencesMax: 400,
-  subscriptions: 2,
-  totalEas: 2,
-  mentorId: '6602',
-}
+const LICENCE_MAX = 400
 
-export function PortalScreen({ onExit }: PortalScreenProps) {
+export function PortalScreen({ onExit, onBroadcastSignal }: PortalScreenProps) {
   const [menuOpen, setMenuOpen] = useState(false)
   const [activeItem, setActiveItem] = useState('dashboard')
-  const usedPct = Math.max(1, Math.round((MOCK.licencesUsed / MOCK.licencesMax) * 100))
+  const [eas, setEas] = useState<PulseEA[]>([])
+  const [licenses, setLicenses] = useState<LicenseKey[]>([])
+
+  useEffect(() => {
+    setEas(loadEAs())
+    setLicenses(loadLicenses())
+  }, [])
+
+  function updateEAs(next: PulseEA[]) {
+    setEas(next)
+    saveEAs(next)
+  }
+
+  function addLicense(key: LicenseKey) {
+    const next = [key, ...licenses]
+    setLicenses(next)
+    saveLicenses(next)
+  }
 
   function pickItem(id: string) {
     setActiveItem(id)
     setMenuOpen(false)
+  }
+
+  const usedPct = Math.max(
+    licenses.length ? 1 : 0,
+    Math.round((licenses.length / LICENCE_MAX) * 100),
+  )
+
+  const titles: Record<string, string> = {
+    dashboard: 'Portal',
+    generate: 'Generate Key',
+    eas: 'Manage EAs',
+    stats: 'Key Stats',
+    control: 'Control Bot',
+    users: 'My Users',
+    licences: 'Licences',
+    reactivate: 'Re-Activate Key',
+    affiliate: 'Affiliate Portal',
   }
 
   return (
@@ -58,7 +99,7 @@ export function PortalScreen({ onExit }: PortalScreenProps) {
       <header className="portal-top">
         <div>
           <p className="portal-kicker">Cyber Pulse</p>
-          <h1>Portal</h1>
+          <h1>{titles[activeItem] ?? 'Portal'}</h1>
         </div>
         <div className="portal-top__actions">
           <div className="portal-avatar" aria-hidden>
@@ -78,71 +119,91 @@ export function PortalScreen({ onExit }: PortalScreenProps) {
         </div>
       </header>
 
-      <div className="portal-chips">
-        <span className="portal-chip">Mentor ID: {MOCK.mentorId}</span>
-        <span className="portal-chip portal-chip--mute">
-          {new Date().toLocaleDateString('en-GB', {
-            day: '2-digit',
-            month: 'short',
-            year: 'numeric',
-          })}
-        </span>
-      </div>
-
-      <div className="portal-status glass" role="status">
-        <span className="portal-status__dot" aria-hidden />
-        <p>All systems operational — hosting, licensing engine, and EA delivery are online.</p>
-      </div>
-
-      <section className="portal-cards" aria-label="Portal summary">
-        <article className="portal-card portal-card--licence glass">
-          <div className="portal-card__head">
-            <h2>Licence usage</h2>
-            <span className="portal-card__badge" aria-hidden>
-              ⌁
+      {activeItem === 'dashboard' && (
+        <>
+          <div className="portal-chips">
+            <span className="portal-chip">Mentor ID: 6602</span>
+            <span className="portal-chip portal-chip--mute">
+              {new Date().toLocaleDateString('en-GB', {
+                day: '2-digit',
+                month: 'short',
+                year: 'numeric',
+              })}
             </span>
           </div>
-          <p className="portal-card__metric">
-            <strong>{MOCK.licencesUsed}</strong>
-            <span> / {MOCK.licencesMax}</span>
-          </p>
-          <div className="portal-card__bar" aria-hidden>
-            <i style={{ width: `${usedPct}%` }} />
-          </div>
-          <p className="portal-card__sub">{usedPct}% used · Generated out of maximum</p>
-          <button type="button" className="btn btn--primary btn--wide">
-            Request More Keys
-          </button>
-        </article>
 
-        <article className="portal-card portal-card--subs glass">
-          <div className="portal-card__head">
-            <h2>Active subscriptions</h2>
-            <span className="portal-card__badge" aria-hidden>
-              ∞
-            </span>
+          <div className="portal-status glass" role="status">
+            <span className="portal-status__dot" aria-hidden />
+            <p>All systems operational — hosting, licensing engine, and EA delivery are online.</p>
           </div>
-          <p className="portal-card__metric">
-            <strong>{MOCK.subscriptions}</strong>
-          </p>
-          <p className="portal-card__sub">Current active EA users</p>
-        </article>
 
-        <article className="portal-card portal-card--eas glass">
-          <div className="portal-card__head">
-            <h2>Total EAs</h2>
-            <span className="portal-card__badge" aria-hidden>
-              ◈
-            </span>
-          </div>
-          <p className="portal-card__metric">
-            <strong>{MOCK.totalEas}</strong>
-          </p>
-          <p className="portal-card__sub">All EAs you are licensing</p>
-        </article>
-      </section>
+          <section className="portal-cards" aria-label="Portal summary">
+            <article className="portal-card portal-card--licence glass">
+              <div className="portal-card__head">
+                <h2>Licence usage</h2>
+                <span className="portal-card__badge" aria-hidden>
+                  ⌁
+                </span>
+              </div>
+              <p className="portal-card__metric">
+                <strong>{licenses.length}</strong>
+                <span> / {LICENCE_MAX}</span>
+              </p>
+              <div className="portal-card__bar" aria-hidden>
+                <i style={{ width: `${Math.min(100, usedPct)}%` }} />
+              </div>
+              <p className="portal-card__sub">{usedPct}% used · Generated out of maximum</p>
+              <button type="button" className="btn btn--primary btn--wide" onClick={() => pickItem('generate')}>
+                Generate Key
+              </button>
+            </article>
 
-      <p className="portal-hint">Triple-tap Settings opens this portal · mock data for v1</p>
+            <article className="portal-card portal-card--subs glass">
+              <div className="portal-card__head">
+                <h2>Active subscriptions</h2>
+                <span className="portal-card__badge" aria-hidden>
+                  ∞
+                </span>
+              </div>
+              <p className="portal-card__metric">
+                <strong>{licenses.length}</strong>
+              </p>
+              <p className="portal-card__sub">Current active EA users</p>
+            </article>
+
+            <article className="portal-card portal-card--eas glass">
+              <div className="portal-card__head">
+                <h2>Total EAs</h2>
+                <span className="portal-card__badge" aria-hidden>
+                  ◈
+                </span>
+              </div>
+              <p className="portal-card__metric">
+                <strong>{eas.length}</strong>
+              </p>
+              <p className="portal-card__sub">All EAs you are licensing</p>
+            </article>
+          </section>
+        </>
+      )}
+
+      {activeItem === 'generate' && <GenerateKeyPanel eas={eas} onCreated={addLicense} />}
+      {activeItem === 'eas' && <ManageEAsPanel eas={eas} onChange={updateEAs} />}
+      {activeItem === 'stats' && <KeyStatsPanel licenses={licenses} />}
+      {activeItem === 'control' && (
+        <ControlBotPanel
+          onBroadcast={(signal) => {
+            onBroadcastSignal(signal)
+          }}
+        />
+      )}
+
+      {(activeItem === 'users' ||
+        activeItem === 'licences' ||
+        activeItem === 'reactivate' ||
+        activeItem === 'affiliate') && (
+        <p className="portal-empty glass">Coming soon — mock shell for {titles[activeItem]}.</p>
+      )}
 
       {menuOpen && (
         <div className="portal-menu-backdrop" role="presentation" onClick={() => setMenuOpen(false)}>

@@ -1,0 +1,68 @@
+export type PulseEA = {
+  id: string
+  name: string
+  imageDataUrl: string | null
+  symbols: string[]
+  createdAt: number
+}
+
+export type LicenseKey = {
+  id: string
+  key: string
+  name: string
+  email: string
+  eaId: string
+  eaName: string
+  createdAt: number
+}
+
+const EA_KEY = 'cyber-pulse-eas-v1'
+const LIC_KEY = 'cyber-pulse-licenses-v1'
+
+function readJson<T>(key: string, fallback: T): T {
+  try {
+    const raw = localStorage.getItem(key)
+    if (!raw) return fallback
+    return JSON.parse(raw) as T
+  } catch {
+    return fallback
+  }
+}
+
+function writeJson(key: string, value: unknown) {
+  localStorage.setItem(key, JSON.stringify(value))
+}
+
+export function loadEAs(): PulseEA[] {
+  return readJson<PulseEA[]>(EA_KEY, [])
+}
+
+export function saveEAs(eas: PulseEA[]) {
+  writeJson(EA_KEY, eas)
+}
+
+export function loadLicenses(): LicenseKey[] {
+  return readJson<LicenseKey[]>(LIC_KEY, [])
+}
+
+export function saveLicenses(keys: LicenseKey[]) {
+  writeJson(LIC_KEY, keys)
+}
+
+export function createEAId() {
+  return `ea-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`
+}
+
+export function createLicenseKeyCode() {
+  const chunk = () => Math.random().toString(36).slice(2, 6).toUpperCase()
+  return `CP-${chunk()}-${chunk()}-${chunk()}-${chunk()}`
+}
+
+export function fileToDataUrl(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader()
+    reader.onload = () => resolve(String(reader.result))
+    reader.onerror = () => reject(reader.error)
+    reader.readAsDataURL(file)
+  })
+}
