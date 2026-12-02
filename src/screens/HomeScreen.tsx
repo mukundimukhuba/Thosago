@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { AddRobotSheet } from '../components/AddRobotSheet'
+import { ChartScannerFab } from '../components/ChartScannerFab'
 import type { useRobots } from '../hooks/useRobots'
 
 type RobotsApi = ReturnType<typeof useRobots>
@@ -9,6 +10,7 @@ type HomeScreenProps = {
   portalTarget?: HTMLElement | null
   onOpenQuotes: (symbol: string) => void
   onOpenSignup: () => void
+  onOpenScanner: () => void
   botSignal?: string | null
   onDismissSignal?: () => void
 }
@@ -18,6 +20,7 @@ export function HomeScreen({
   portalTarget,
   onOpenQuotes,
   onOpenSignup,
+  onOpenScanner,
   botSignal = null,
   onDismissSignal,
 }: HomeScreenProps) {
@@ -49,6 +52,8 @@ export function HomeScreen({
         <div className="mt-hero__veil" />
         <div className="mt-hero__pulse" />
       </div>
+
+      <ChartScannerFab onOpen={onOpenScanner} />
 
       <div className="mt-island" role="banner">
         <span className="mt-island__dot" aria-hidden />

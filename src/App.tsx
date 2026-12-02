@@ -8,6 +8,7 @@ import {
 } from './data/portalAuth'
 import { loadSession, type ClientSession } from './data/portalStore'
 import { useRobots } from './hooks/useRobots'
+import { ChartScannerScreen } from './screens/ChartScannerScreen'
 import { EaHubScreen } from './screens/EaHubScreen'
 import { HomeScreen } from './screens/HomeScreen'
 import { MetaTraderScreen } from './screens/MetaTraderScreen'
@@ -18,11 +19,11 @@ import { SettingsScreen } from './screens/SettingsScreen'
 import { SignupScreen } from './screens/SignupScreen'
 import { accentById, applyAccent, type AccentId } from './theme/accents'
 
-type HashRoute = 'portal' | 'signup' | 'ea' | null
+type HashRoute = 'portal' | 'signup' | 'ea' | 'scanner' | null
 
 function routeFromHash(): HashRoute {
   const raw = window.location.hash.replace(/^#\/?/, '')
-  if (raw === 'portal' || raw === 'signup' || raw === 'ea') return raw
+  if (raw === 'portal' || raw === 'signup' || raw === 'ea' || raw === 'scanner') return raw
   return null
 }
 
@@ -97,7 +98,7 @@ export default function App() {
 
   function changeTab(next: TabId) {
     setQuotesOpen(false)
-    if (route === 'portal' || route === 'signup') {
+    if (route === 'portal' || route === 'signup' || route === 'scanner') {
       setRoute(clientSession ? 'ea' : null)
       if (clientSession) window.location.hash = 'ea'
       else if (window.location.hash) clearHash()
@@ -117,6 +118,24 @@ export default function App() {
     setBotSignal(null)
     setRoute('signup')
     window.location.hash = 'signup'
+  }
+
+  function openScanner() {
+    setQuotesOpen(false)
+    setRoute('scanner')
+    window.location.hash = 'scanner'
+  }
+
+  function closeScanner() {
+    if (clientSession) {
+      setRoute('ea')
+      window.location.hash = 'ea'
+      setTab('home')
+      return
+    }
+    setRoute(null)
+    clearHash()
+    setTab('home')
   }
 
   /** EXIT PORTAL → auth gate (stay on #portal), not app Home */
@@ -157,9 +176,17 @@ export default function App() {
 
   const portalOpen = route === 'portal'
   const signupOpen = route === 'signup'
-  const eaHubOpen = route === 'ea' || (Boolean(clientSession) && route !== 'signup' && route !== 'portal')
+  const scannerOpen = route === 'scanner'
+  const eaHubOpen =
+    route === 'ea' ||
+    (Boolean(clientSession) && route !== 'signup' && route !== 'portal' && route !== 'scanner')
   const stageMode =
-    tab === 'home' && !quotesOpen && !portalOpen && !signupOpen && (eaHubOpen || !clientSession)
+    tab === 'home' &&
+    !quotesOpen &&
+    !portalOpen &&
+    !signupOpen &&
+    !scannerOpen &&
+    (eaHubOpen || !clientSession)
 
   if (portalOpen) {
     return (
@@ -191,6 +218,18 @@ export default function App() {
     )
   }
 
+  if (scannerOpen) {
+    return (
+      <div className="app-shell" ref={shellRef}>
+        <div className="app-atmosphere" aria-hidden />
+        <main className="app-main app-main--scanner">
+          <ChartScannerScreen onBack={closeScanner} />
+        </main>
+        <BottomNav active={tab} onChange={changeTab} onOpenPortal={openPortal} />
+      </div>
+    )
+  }
+
   return (
     <div className={`app-shell${stageMode ? ' app-shell--stage' : ''}`} ref={shellRef}>
       {!stageMode && <div className="app-atmosphere" aria-hidden />}
@@ -211,6 +250,7 @@ export default function App() {
               portalTarget={shellEl}
               onOpenQuotes={openQuotes}
               onRevoked={onLicenseRevoked}
+              onOpenScanner={openScanner}
               botSignal={botSignal}
               onDismissSignal={() => setBotSignal(null)}
             />
@@ -220,6 +260,7 @@ export default function App() {
               portalTarget={shellEl}
               onOpenQuotes={openQuotes}
               onOpenSignup={openSignup}
+              onOpenScanner={openScanner}
               botSignal={botSignal}
               onDismissSignal={() => setBotSignal(null)}
             />

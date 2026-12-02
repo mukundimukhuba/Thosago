@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { AddRobotSheet } from '../components/AddRobotSheet'
+import { ChartScannerFab } from '../components/ChartScannerFab'
 import {
   getEAById,
   revokeLicenseKey,
@@ -17,6 +18,7 @@ type EaHubScreenProps = {
   portalTarget?: HTMLElement | null
   onOpenQuotes: (symbol: string) => void
   onRevoked: () => void
+  onOpenScanner: () => void
   botSignal?: string | null
   onDismissSignal?: () => void
 }
@@ -27,6 +29,7 @@ export function EaHubScreen({
   portalTarget,
   onOpenQuotes,
   onRevoked,
+  onOpenScanner,
   botSignal = null,
   onDismissSignal,
 }: EaHubScreenProps) {
@@ -84,6 +87,8 @@ export function EaHubScreen({
         <div className="mt-hero__veil" />
         <div className="mt-hero__pulse" />
       </div>
+
+      <ChartScannerFab onOpen={onOpenScanner} />
 
       <div className="mt-island" role="banner">
         <span className="mt-island__dot" aria-hidden />
