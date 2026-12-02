@@ -1,6 +1,6 @@
 /**
  * /api/strategy/chart — self-contained (no local imports) for Vercel Node.
- * POST: OpenAI chart signal via OPENAI_API_KEY (or open_Ai_key).
+ * POST: OpenAI vision reads MT5 chart header symbol (keeps .cent) + Buy/Sell.
  * GET: { configured: boolean } — never returns the key.
  */
 export const config = {
@@ -12,21 +12,6 @@ export const config = {
     },
   },
 }
-
-const STRATEGY_SYMBOLS = [
-  'XAUUSD',
-  'EURUSD',
-  'GBPUSD',
-  'USDJPY',
-  'NAS100',
-  'US30',
-  'BTCUSD',
-  'ETHUSD',
-  'AUDUSD',
-  'NZDUSD',
-  'USDCHF',
-  'USDCAD',
-] as const
 
 type StrategySide = 'Buy' | 'Sell'
 
@@ -59,6 +44,22 @@ const OPENAI_KEY_ALIASES = [
   'OPENAI_KEY',
 ]
 
+const BASE_ALIASES: Record<string, string> = {
+  XAU: 'XAUUSD',
+  GOLD: 'XAUUSD',
+  EUR: 'EURUSD',
+  GBP: 'GBPUSD',
+  JPY: 'USDJPY',
+  NASDAQ: 'NAS100',
+  USTEC: 'NAS100',
+  BTC: 'BTCUSD',
+  ETH: 'ETHUSD',
+  DAX: 'GER30',
+  DE30: 'GER30',
+  GER40: 'GER40',
+  DE40: 'GER40',
+}
+
 function resolveOpenAiApiKey(): { name: string; value: string } | null {
   for (const name of OPENAI_KEY_ALIASES) {
     const value = (process.env[name] || '').trim()
@@ -82,30 +83,20 @@ function normalizeSide(raw: unknown): StrategySide | null {
   return null
 }
 
-function normalizeSymbol(raw: unknown, preferred?: string | null): string | null {
-  const preferredNorm = String(preferred || '')
-    .trim()
-    .toUpperCase()
-  if (preferredNorm && (STRATEGY_SYMBOLS as readonly string[]).includes(preferredNorm)) {
-    return preferredNorm
-  }
-  const sym = String(raw || '')
-    .trim()
-    .toUpperCase()
-    .replace(/[^A-Z0-9]/g, '')
-  const aliases: Record<string, string> = {
-    XAU: 'XAUUSD',
-    GOLD: 'XAUUSD',
-    EUR: 'EURUSD',
-    GBP: 'GBPUSD',
-    JPY: 'USDJPY',
-    NASDAQ: 'NAS100',
-    BTC: 'BTCUSD',
-    ETH: 'ETHUSD',
-  }
-  const mapped = aliases[sym] || sym
-  if ((STRATEGY_SYMBOLS as readonly string[]).includes(mapped)) return mapped
-  return null
+/**
+ * Keep broker suffixes (.cent, .m, .pro). Uppercase base only.
+ * e.g. ger30.cent → GER30.cent
+ */
+function normalizeSymbol(raw: unknown): string | null {
+  const original = String(raw || '').trim()
+  if (!original) return null
+  const m = original.match(/^([A-Za-z][A-Za-z0-9]*)([._-][A-Za-z0-9]+)?$/)
+  if (!m) return null
+  let base = m[1].toUpperCase()
+  const suffix = m[2] ? m[2].toLowerCase() : ''
+  base = BASE_ALIASES[base] || base
+  if (base.length < 3 || base.length > 16) return null
+  return `${base}${suffix}`
 }
 
 function extractJsonObject(text: string): Record<string, unknown> | null {
@@ -157,36 +148,30 @@ async function analyzeChartWithOpenAI(body: StrategyRequestBody) {
   const apiKey = apiKeyHit.value
 
   const image = asDataUrl(body.chartDataUrl)
-  const preferred = body.preferredSymbol?.trim() || null
-  const fileName = body.fileName?.trim() || null
-  const ocrText = body.ocrText?.trim() || null
+  if (!image) {
+    const err = new Error('Chart image required for symbol detection') as Error & {
+      code?: string
+      status?: number
+    }
+    err.code = 'NO_IMAGE'
+    err.status = 400
+    throw err
+  }
+
   const model = (process.env.OPENAI_STRATEGY_MODEL || 'gpt-4o-mini').trim() || 'gpt-4o-mini'
 
   const system = [
-    'You are Cyber Pulse, an MT5 chart signal assistant.',
+    'You are Cyber Pulse, an MT5 chart vision assistant.',
     'Return ONLY JSON: {"symbol":"...","side":"Buy"|"Sell","reason":"...","confidence":0-1}.',
-    `symbol must be one of: ${STRATEGY_SYMBOLS.join(', ')}.`,
-    'Prefer the preferredSymbol when provided and valid.',
-    'side must be Buy or Sell (never both). Keep reason under 160 characters.',
-    'Base the call on chart structure visible in the image / filename hints; do not invent unrelated pairs.',
+    'SYMBOL: OCR the exact instrument from the MT5 chart header / title bar (top of screenshot).',
+    'Examples: GER30.cent, XAUUSD.cent, EURUSD, NAS100.m — KEEP suffixes like .cent .m .pro .raw.',
+    'Never strip .cent. Never invent a different pair than the header shows.',
+    'Ignore filenames and any preferredSymbol hints — vision header wins.',
+    'side must be Buy or Sell from chart structure. Keep reason under 160 characters.',
   ].join(' ')
 
-  const userText = [
-    preferred ? `preferredSymbol: ${preferred}` : null,
-    fileName ? `fileName: ${fileName}` : null,
-    ocrText ? `ocrText: ${ocrText}` : null,
-    'Decide the highest-conviction directional signal for this MT5 chart screenshot.',
-  ]
-    .filter(Boolean)
-    .join('\n')
-
-  const userContent: Array<Record<string, unknown>> = [{ type: 'text', text: userText || 'Analyze chart.' }]
-  if (image) {
-    userContent.push({
-      type: 'image_url',
-      image_url: { url: image, detail: 'low' },
-    })
-  }
+  const userText =
+    'Read the MT5 symbol from the chart header exactly (preserve .cent if present), then decide Buy or Sell.'
 
   const upstream = await fetch('https://api.openai.com/v1/chat/completions', {
     method: 'POST',
@@ -196,11 +181,17 @@ async function analyzeChartWithOpenAI(body: StrategyRequestBody) {
     },
     body: JSON.stringify({
       model,
-      temperature: 0.2,
+      temperature: 0.1,
       response_format: { type: 'json_object' },
       messages: [
         { role: 'system', content: system },
-        { role: 'user', content: userContent },
+        {
+          role: 'user',
+          content: [
+            { type: 'text', text: userText },
+            { type: 'image_url', image_url: { url: image, detail: 'high' } },
+          ],
+        },
       ],
     }),
   })
@@ -231,7 +222,7 @@ async function analyzeChartWithOpenAI(body: StrategyRequestBody) {
     throw err
   }
   const side = normalizeSide(payload.side)
-  const symbol = normalizeSymbol(payload.symbol, preferred)
+  const symbol = normalizeSymbol(payload.symbol)
   if (!side || !symbol) {
     const err = new Error('OpenAI signal missing symbol/side') as Error & { code?: string; status?: number }
     err.code = 'OPENAI_INVALID'
@@ -265,6 +256,7 @@ export default async function handler(req: VercelReq, res: Res) {
       configured: Boolean(hit),
       provider: 'openai',
       model: (process.env.OPENAI_STRATEGY_MODEL || 'gpt-4o-mini').trim() || 'gpt-4o-mini',
+      symbolSource: 'vision-header',
       resolvedFrom: hit?.name ?? null,
       checkedNames: OPENAI_KEY_ALIASES,
       relatedEnvKeys: relatedEnvKeyNames(),

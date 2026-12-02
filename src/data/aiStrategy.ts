@@ -40,9 +40,10 @@ async function callServerOpenAiStrategy(
           ? input.dataUrl.slice(0, 900_000)
           : input.dataUrl,
         fileName: input.fileName ?? null,
-        preferredSymbol: input.preferredSymbol ?? null,
-        ocrText: input.ocrText ?? null,
-        promptVersion: 1,
+        // Symbol comes from vision OCR of MT5 header — no preferred override
+        preferredSymbol: null,
+        ocrText: null,
+        promptVersion: 2,
         provider: 'openai',
       }),
     })
@@ -51,7 +52,8 @@ async function callServerOpenAiStrategy(
     const sideRaw = String(data.side || '').toLowerCase()
     const side: TradeSide | null =
       sideRaw === 'buy' ? 'Buy' : sideRaw === 'sell' ? 'Sell' : null
-    const symbol = String(data.symbol || '').trim().toUpperCase()
+    // Keep broker suffixes (.cent) — only normalize base casing server-side
+    const symbol = String(data.symbol || '').trim()
     if (!side || !symbol) return null
     return {
       symbol,

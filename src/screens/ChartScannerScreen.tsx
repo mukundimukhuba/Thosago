@@ -10,7 +10,7 @@ import {
   orderSendMarket,
   type BrokerSession,
 } from '../data/brokers'
-import { ALLOWED_SYMBOLS, type SelectedSymbolConfig } from '../data/quotes'
+import { type SelectedSymbolConfig } from '../data/quotes'
 import {
   addScannerHistory,
   fileToDataUrl,
@@ -20,7 +20,7 @@ import {
   saveAutoOpenTrades,
   type ScannerHistoryItem,
 } from '../data/scannerStore'
-import { splitLotsForLegs, type TpLadder } from '../data/tradePlan'
+import { splitLotsForLegs, symbolBase, type TpLadder } from '../data/tradePlan'
 
 type ChartScannerScreenProps = {
   onBack: () => void
@@ -37,22 +37,6 @@ type ExecutePrompt = {
   note?: string
 }
 
-const SYMBOL_PREF_KEY = 'cyber-pulse-scanner-symbol-pref-v1'
-
-function loadPreferredSymbol(): string {
-  try {
-    const raw = localStorage.getItem(SYMBOL_PREF_KEY)
-    if (!raw || raw === 'AUTO') return 'AUTO'
-    return ALLOWED_SYMBOLS.includes(raw) ? raw : 'AUTO'
-  } catch {
-    return 'AUTO'
-  }
-}
-
-function savePreferredSymbol(value: string) {
-  localStorage.setItem(SYMBOL_PREF_KEY, value)
-}
-
 export function ChartScannerScreen({
   onBack,
   brokerSession,
@@ -67,15 +51,12 @@ export function ChartScannerScreen({
   const [autoOpen, setAutoOpen] = useState(() => loadAutoOpenTrades())
   const [history, setHistory] = useState<ScannerHistoryItem[]>(() => loadScannerHistory())
   const [scanCount, setScanCount] = useState(() => loadScanCount())
-  const [preferredSymbol, setPreferredSymbol] = useState(() => loadPreferredSymbol())
   const [signal, setSignal] = useState<StrategyPlan | null>(null)
   const [executePrompt, setExecutePrompt] = useState<ExecutePrompt | null>(null)
   const [toast, setToast] = useState<string | null>(null)
   const [sending, setSending] = useState(false)
   const uploadRef = useRef<HTMLInputElement>(null)
   const cameraRef = useRef<HTMLInputElement>(null)
-  const preferredRef = useRef(preferredSymbol)
-  preferredRef.current = preferredSymbol
   const selectedRef = useRef(selectedSymbols)
   selectedRef.current = selectedSymbols
   const sessionRef = useRef(brokerSession)
@@ -95,12 +76,14 @@ export function ChartScannerScreen({
   }, [toast])
 
   function lotForSymbol(symbol: string) {
-    const row = selectedRef.current.find((s) => s.symbol === symbol)
+    const base = symbolBase(symbol)
+    const row = selectedRef.current.find((s) => symbolBase(s.symbol) === base)
     return row?.lotsize ?? 0.01
   }
 
   function tradesForSymbol(symbol: string) {
-    const row = selectedRef.current.find((s) => s.symbol === symbol)
+    const base = symbolBase(symbol)
+    const row = selectedRef.current.find((s) => symbolBase(s.symbol) === base)
     return Math.max(1, Math.min(20, row?.trades ?? 1))
   }
 
@@ -191,12 +174,11 @@ export function ChartScannerScreen({
     setChartPreview(dataUrl)
     window.setTimeout(() => {
       void (async () => {
-        const pref = preferredRef.current
         const decision = await decideTradeStrategy({
           dataUrl,
           fileName: file.name,
-          preferredSymbol: pref === 'AUTO' ? null : pref,
-          ocrText: file.name,
+          preferredSymbol: null,
+          ocrText: null,
         })
         let nextSignal: StrategyPlan = decision
         const token = sessionRef.current?.token
@@ -235,11 +217,6 @@ export function ChartScannerScreen({
     const next = !autoOpen
     setAutoOpen(next)
     saveAutoOpenTrades(next)
-  }
-
-  function onSymbolPrefChange(value: string) {
-    setPreferredSymbol(value)
-    savePreferredSymbol(value)
   }
 
   function executeTrade() {
@@ -299,24 +276,10 @@ export function ChartScannerScreen({
           )}
         </div>
         <p className="scanner-status">{statusLabel}</p>
-        <p className="scanner-hint">Upload an MT5 chart — symbol from filename or your pick.</p>
+        <p className="scanner-hint">
+          Upload an MT5 chart — symbol is read from the header (keeps .cent).
+        </p>
       </div>
-
-      <label className="scanner-symbol glass">
-        <span>Chart symbol</span>
-        <select
-          value={preferredSymbol}
-          onChange={(e) => onSymbolPrefChange(e.target.value)}
-          aria-label="Preferred chart symbol"
-        >
-          <option value="AUTO">Auto (filename / gold → XAUUSD)</option>
-          {ALLOWED_SYMBOLS.map((sym) => (
-            <option key={sym} value={sym}>
-              {sym}
-            </option>
-          ))}
-        </select>
-      </label>
 
       {signal && status === 'ready' && (
         <section

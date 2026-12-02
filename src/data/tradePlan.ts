@@ -11,6 +11,8 @@ const RISK_BY_SYMBOL: Record<string, number> = {
   AUDUSD: 0.0015,
   NAS100: 25,
   US30: 40,
+  GER30: 25,
+  GER40: 25,
   BTCUSD: 250,
 }
 
@@ -46,7 +48,8 @@ export function priceDigits(symbol: string, sample?: number) {
   const base = symbolBase(symbol)
   if (base.includes('JPY')) return 3
   if (base === 'XAUUSD' || base === 'XAGUSD') return 2
-  if (base === 'NAS100' || base === 'US30' || base === 'BTCUSD') return 1
+  if (base === 'NAS100' || base === 'US30' || base === 'GER30' || base === 'GER40' || base === 'BTCUSD')
+    return 1
   if (Number.isFinite(sample)) {
     const s = String(sample)
     const dot = s.indexOf('.')
