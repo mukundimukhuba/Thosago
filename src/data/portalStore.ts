@@ -4,6 +4,8 @@ export type PulseEA = {
   imageDataUrl: string | null
   symbols: string[]
   createdAt: number
+  /** Owning mentor email — empty/missing = legacy (super-only) */
+  ownerEmail?: string
 }
 
 export type LicenseKey = {
@@ -14,6 +16,8 @@ export type LicenseKey = {
   eaId: string
   eaName: string
   createdAt: number
+  /** Mentor who generated this key */
+  mentorEmail?: string
 }
 
 const EA_KEY = 'cyber-pulse-eas-v1'
@@ -33,8 +37,26 @@ function writeJson(key: string, value: unknown) {
   localStorage.setItem(key, JSON.stringify(value))
 }
 
+function normEmail(email: string) {
+  return email.trim().toLowerCase()
+}
+
 export function loadEAs(): PulseEA[] {
   return readJson<PulseEA[]>(EA_KEY, [])
+}
+
+export function loadEAsForMentor(mentorEmail: string, isSuper: boolean): PulseEA[] {
+  const all = loadEAs()
+  if (isSuper) {
+    // Super sees own EAs (tagged to super email) plus unscoped legacy for admin work
+    return all.filter(
+      (ea) =>
+        !ea.ownerEmail ||
+        normEmail(ea.ownerEmail) === normEmail(mentorEmail) ||
+        normEmail(ea.ownerEmail) === 'mapsthosago9@gmail.com',
+    )
+  }
+  return all.filter((ea) => ea.ownerEmail && normEmail(ea.ownerEmail) === normEmail(mentorEmail))
 }
 
 export function saveEAs(eas: PulseEA[]) {
@@ -80,8 +102,24 @@ export function loadLicenses(): LicenseKey[] {
   return readJson<LicenseKey[]>(LIC_KEY, [])
 }
 
+export function loadLicensesForMentor(mentorEmail: string, isSuper: boolean): LicenseKey[] {
+  const all = loadLicenses()
+  if (isSuper) {
+    return all.filter(
+      (lic) =>
+        !lic.mentorEmail ||
+        normEmail(lic.mentorEmail) === normEmail(mentorEmail) ||
+        normEmail(lic.mentorEmail) === 'mapsthosago9@gmail.com',
+    )
+  }
+  return all.filter(
+    (lic) => lic.mentorEmail && normEmail(lic.mentorEmail) === normEmail(mentorEmail),
+  )
+}
+
 export function saveLicenses(keys: LicenseKey[]) {
   writeJson(LIC_KEY, keys)
+  window.dispatchEvent(new CustomEvent('cyber-pulse-licenses-updated'))
 }
 
 export function createEAId() {

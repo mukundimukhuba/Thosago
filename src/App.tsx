@@ -158,7 +158,11 @@ export default function App() {
         <div className="app-atmosphere" aria-hidden />
         <main className="app-main app-main--portal">
           {portalAdmin ? (
-            <PortalScreen onExit={exitPortalToAuth} onBroadcastSignal={broadcastSignal} />
+            <PortalScreen
+              admin={portalAdmin}
+              onExit={exitPortalToAuth}
+              onBroadcastSignal={broadcastSignal}
+            />
           ) : (
             <PortalAuthScreen onAuthed={onPortalAuthed} onBackToSite={leavePortalRoute} />
           )}

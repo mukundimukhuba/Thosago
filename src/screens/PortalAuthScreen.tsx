@@ -56,6 +56,11 @@ export function PortalAuthScreen({ onAuthed, onBackToSite }: PortalAuthScreenPro
       setError(result.reason)
       return
     }
+    const auto = tryPortalLogin(signupEmail, signupPassword)
+    if (auto.ok === true) {
+      onAuthed(auto.session)
+      return
+    }
     setMode('pending')
   }
 

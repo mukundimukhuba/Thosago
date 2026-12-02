@@ -1198,6 +1198,43 @@ img {
   font-size: 13px;
 }
 
+.mentor-allowance {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: flex-end;
+  margin-top: 10px;
+}
+
+.mentor-allowance label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 11px;
+  color: var(--text-mute);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  flex: 1;
+  min-width: 120px;
+}
+
+.mentor-allowance input {
+  min-height: 40px;
+  padding: 0 12px;
+  border-radius: 10px;
+  border: 1px solid var(--stroke);
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--text);
+  font-size: 14px;
+  text-transform: none;
+  letter-spacing: 0;
+}
+
+.mentor-allowance .review-btn {
+  flex: 0 0 auto;
+  min-width: 110px;
+}
+
 .portal-empty {
   margin: 0;
   padding: 16px;

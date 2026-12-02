@@ -1,4 +1,8 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
+import {
+  getKeyAllowanceForSession,
+  type PortalAdminSession,
+} from '../data/portalAuth'
 import { ControlBotPanel } from '../portal/ControlBotPanel'
 import { GenerateKeyPanel } from '../portal/GenerateKeyPanel'
 import { KeyStatsPanel } from '../portal/KeyStatsPanel'
@@ -7,7 +11,9 @@ import { MentorsPanel } from '../portal/MentorsPanel'
 import { SubscriptionPanel } from '../portal/SubscriptionPanel'
 import {
   loadEAs,
+  loadEAsForMentor,
   loadLicenses,
+  loadLicensesForMentor,
   saveEAs,
   saveLicenses,
   type LicenseKey,
@@ -15,6 +21,7 @@ import {
 } from '../data/portalStore'
 
 type PortalScreenProps = {
+  admin: PortalAdminSession
   onExit: () => void
   onBroadcastSignal: (signal: string) => void
 }
@@ -22,8 +29,8 @@ type PortalScreenProps = {
 type MenuItem = { id: string; label: string; icon: string }
 type MenuSection = { title: string; items: MenuItem[] }
 
-const MENU: MenuSection[] = [
-  {
+function buildMenu(isSuper: boolean): MenuSection[] {
+  const main: MenuSection = {
     title: 'Main',
     items: [
       { id: 'dashboard', label: 'Dashboard', icon: '▦' },
@@ -32,45 +39,91 @@ const MENU: MenuSection[] = [
       { id: 'stats', label: 'Key Stats', icon: '↗' },
       { id: 'control', label: 'Control Bot', icon: '↕' },
     ],
-  },
-  {
+  }
+  const management: MenuSection = {
     title: 'Management',
-    items: [
-      { id: 'mentors', label: 'Mentors', icon: '▣' },
-      { id: 'subscription', label: 'Subscription', icon: '⬡' },
-    ],
-  },
-  {
+    items: isSuper
+      ? [
+          { id: 'mentors', label: 'Mentors', icon: '▣' },
+          { id: 'subscription', label: 'Subscription', icon: '⬡' },
+        ]
+      : [],
+  }
+  const recovery: MenuSection = {
     title: 'Recovery',
     items: [{ id: 'reactivate', label: 'Re-Activate Key', icon: '↻' }],
-  },
-  {
+  }
+  const affiliate: MenuSection = {
     title: 'Affiliate',
     items: [{ id: 'affiliate', label: 'Affiliate Portal', icon: '⛓' }],
-  },
-]
+  }
+  return [main, management, recovery, affiliate].filter((s) => s.items.length > 0)
+}
 
-const LICENCE_MAX = 400
-
-export function PortalScreen({ onExit, onBroadcastSignal }: PortalScreenProps) {
+export function PortalScreen({ admin, onExit, onBroadcastSignal }: PortalScreenProps) {
+  const isSuper = admin.role === 'super'
+  const menu = useMemo(() => buildMenu(isSuper), [isSuper])
   const [menuOpen, setMenuOpen] = useState(false)
   const [activeItem, setActiveItem] = useState('dashboard')
-  const [eas, setEas] = useState<PulseEA[]>([])
-  const [licenses, setLicenses] = useState<LicenseKey[]>([])
+  const [allEas, setAllEas] = useState<PulseEA[]>([])
+  const [allLicenses, setAllLicenses] = useState<LicenseKey[]>([])
+  const [allowanceTick, setAllowanceTick] = useState(0)
+
+  const eas = useMemo(
+    () => loadEAsForMentor(admin.email, isSuper),
+    [admin.email, isSuper, allEas],
+  )
+  const licenses = useMemo(
+    () => loadLicensesForMentor(admin.email, isSuper),
+    [admin.email, isSuper, allLicenses],
+  )
+  const keyLimit = useMemo(() => getKeyAllowanceForSession(admin), [admin, allowanceTick])
 
   useEffect(() => {
-    setEas(loadEAs())
-    setLicenses(loadLicenses())
+    function refresh() {
+      setAllEas(loadEAs())
+      setAllLicenses(loadLicenses())
+      setAllowanceTick((n) => n + 1)
+    }
+    refresh()
+    window.addEventListener('cyber-pulse-eas-updated', refresh)
+    window.addEventListener('cyber-pulse-licenses-updated', refresh)
+    window.addEventListener('cyber-pulse-mentors-updated', refresh)
+    window.addEventListener('storage', refresh)
+    return () => {
+      window.removeEventListener('cyber-pulse-eas-updated', refresh)
+      window.removeEventListener('cyber-pulse-licenses-updated', refresh)
+      window.removeEventListener('cyber-pulse-mentors-updated', refresh)
+      window.removeEventListener('storage', refresh)
+    }
   }, [])
 
-  function updateEAs(next: PulseEA[]) {
-    setEas(next)
+  useEffect(() => {
+    if (!isSuper && (activeItem === 'mentors' || activeItem === 'subscription')) {
+      setActiveItem('dashboard')
+    }
+  }, [isSuper, activeItem])
+
+  function updateEAs(nextScoped: PulseEA[]) {
+    const others = loadEAs().filter((ea) => {
+      if (isSuper) {
+        return ea.ownerEmail && ea.ownerEmail.toLowerCase() !== admin.email.toLowerCase()
+      }
+      return !ea.ownerEmail || ea.ownerEmail.toLowerCase() !== admin.email.toLowerCase()
+    })
+    const tagged = nextScoped.map((ea) => ({
+      ...ea,
+      ownerEmail: ea.ownerEmail || admin.email,
+    }))
+    const next = [...tagged, ...others]
+    setAllEas(next)
     saveEAs(next)
   }
 
   function addLicense(key: LicenseKey) {
-    const next = [key, ...licenses]
-    setLicenses(next)
+    const tagged: LicenseKey = { ...key, mentorEmail: admin.email }
+    const next = [tagged, ...loadLicenses()]
+    setAllLicenses(next)
     saveLicenses(next)
   }
 
@@ -79,10 +132,10 @@ export function PortalScreen({ onExit, onBroadcastSignal }: PortalScreenProps) {
     setMenuOpen(false)
   }
 
-  const usedPct = Math.max(
-    licenses.length ? 1 : 0,
-    Math.round((licenses.length / LICENCE_MAX) * 100),
-  )
+  const usedPct =
+    keyLimit <= 0
+      ? 0
+      : Math.min(100, Math.round((licenses.length / keyLimit) * 100) || (licenses.length ? 1 : 0))
 
   const firstCreatedEa = [...eas].sort((a, b) => a.createdAt - b.createdAt)[0]
   const portalAvatarSrc = firstCreatedEa?.imageDataUrl || '/images/hero.jpg'
@@ -98,6 +151,8 @@ export function PortalScreen({ onExit, onBroadcastSignal }: PortalScreenProps) {
     reactivate: 'Re-Activate Key',
     affiliate: 'Affiliate Portal',
   }
+
+  const mentorId = admin.email.split('@')[0]?.slice(0, 8) || 'mentor'
 
   return (
     <div className="screen screen--portal">
@@ -127,7 +182,9 @@ export function PortalScreen({ onExit, onBroadcastSignal }: PortalScreenProps) {
       {activeItem === 'dashboard' && (
         <>
           <div className="portal-chips">
-            <span className="portal-chip">Mentor ID: 6602</span>
+            <span className="portal-chip">
+              {isSuper ? 'Super admin' : `Mentor · ${mentorId}`}
+            </span>
             <span className="portal-chip portal-chip--mute">
               {new Date().toLocaleDateString('en-GB', {
                 day: '2-digit',
@@ -139,7 +196,13 @@ export function PortalScreen({ onExit, onBroadcastSignal }: PortalScreenProps) {
 
           <div className="portal-status glass" role="status">
             <span className="portal-status__dot" aria-hidden />
-            <p>All systems operational — hosting, licensing engine, and EA delivery are online.</p>
+            <p>
+              {isSuper
+                ? 'All systems operational — hosting, licensing engine, and EA delivery are online.'
+                : eas.length === 0 && licenses.length === 0
+                  ? 'Your mentor workspace is ready — create an EA, then generate keys from your allowance.'
+                  : 'Your mentor workspace is online. Keys and EAs stay private to your account.'}
+            </p>
           </div>
 
           <section className="portal-cards" aria-label="Portal summary">
@@ -152,12 +215,14 @@ export function PortalScreen({ onExit, onBroadcastSignal }: PortalScreenProps) {
               </div>
               <p className="portal-card__metric">
                 <strong>{licenses.length}</strong>
-                <span> / {LICENCE_MAX}</span>
+                <span> / {keyLimit}</span>
               </p>
               <div className="portal-card__bar" aria-hidden>
-                <i style={{ width: `${Math.min(100, usedPct)}%` }} />
+                <i style={{ width: `${usedPct}%` }} />
               </div>
-              <p className="portal-card__sub">{usedPct}% used · Generated out of maximum</p>
+              <p className="portal-card__sub">
+                {usedPct}% used · Your key allowance
+              </p>
               <button type="button" className="btn btn--primary btn--wide" onClick={() => pickItem('generate')}>
                 Generate Key
               </button>
@@ -173,7 +238,7 @@ export function PortalScreen({ onExit, onBroadcastSignal }: PortalScreenProps) {
               <p className="portal-card__metric">
                 <strong>{licenses.length}</strong>
               </p>
-              <p className="portal-card__sub">Current active EA users</p>
+              <p className="portal-card__sub">Keys you have issued</p>
             </article>
 
             <article className="portal-card portal-card--eas glass">
@@ -186,14 +251,22 @@ export function PortalScreen({ onExit, onBroadcastSignal }: PortalScreenProps) {
               <p className="portal-card__metric">
                 <strong>{eas.length}</strong>
               </p>
-              <p className="portal-card__sub">All EAs you are licensing</p>
+              <p className="portal-card__sub">EAs in your catalog</p>
             </article>
           </section>
         </>
       )}
 
-      {activeItem === 'generate' && <GenerateKeyPanel eas={eas} onCreated={addLicense} />}
-      {activeItem === 'eas' && <ManageEAsPanel eas={eas} onChange={updateEAs} />}
+      {activeItem === 'generate' && (
+        <GenerateKeyPanel
+          eas={eas}
+          used={licenses.length}
+          limit={keyLimit}
+          mentorEmail={admin.email}
+          onCreated={addLicense}
+        />
+      )}
+      {activeItem === 'eas' && <ManageEAsPanel eas={eas} onChange={updateEAs} ownerEmail={admin.email} />}
       {activeItem === 'stats' && <KeyStatsPanel licenses={licenses} />}
       {activeItem === 'control' && (
         <ControlBotPanel
@@ -202,8 +275,8 @@ export function PortalScreen({ onExit, onBroadcastSignal }: PortalScreenProps) {
           }}
         />
       )}
-      {activeItem === 'mentors' && <MentorsPanel />}
-      {activeItem === 'subscription' && <SubscriptionPanel />}
+      {isSuper && activeItem === 'mentors' && <MentorsPanel />}
+      {isSuper && activeItem === 'subscription' && <SubscriptionPanel />}
 
       {(activeItem === 'reactivate' || activeItem === 'affiliate') && (
         <p className="portal-empty glass">Coming soon — mock shell for {titles[activeItem]}.</p>
@@ -223,7 +296,7 @@ export function PortalScreen({ onExit, onBroadcastSignal }: PortalScreenProps) {
                 ✕
               </button>
             </div>
-            {MENU.map((section) => (
+            {menu.map((section) => (
               <div key={section.title} className="portal-menu__section">
                 <p className="portal-menu__title">{section.title}</p>
                 <ul>

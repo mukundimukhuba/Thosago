@@ -7,10 +7,19 @@ import {
 
 type GenerateKeyPanelProps = {
   eas: PulseEA[]
+  used: number
+  limit: number
+  mentorEmail: string
   onCreated: (key: LicenseKey) => void
 }
 
-export function GenerateKeyPanel({ eas, onCreated }: GenerateKeyPanelProps) {
+export function GenerateKeyPanel({
+  eas,
+  used,
+  limit,
+  mentorEmail,
+  onCreated,
+}: GenerateKeyPanelProps) {
   const [name, setName] = useState('')
   const [email, setEmail] = useState('')
   const [eaId, setEaId] = useState(eas[0]?.id ?? '')
@@ -34,6 +43,10 @@ export function GenerateKeyPanel({ eas, onCreated }: GenerateKeyPanelProps) {
       setError('Create an EA in Manage EAs first.')
       return
     }
+    if (used >= limit) {
+      setError(`Key allowance reached (${used}/${limit}). Ask a super admin to raise your limit.`)
+      return
+    }
     const ea = eas.find((item) => item.id === eaId) ?? eas[0]
     if (!ea) {
       setError('Choose an EA.')
@@ -51,6 +64,7 @@ export function GenerateKeyPanel({ eas, onCreated }: GenerateKeyPanelProps) {
       eaId: ea.id,
       eaName: ea.name,
       createdAt: Date.now(),
+      mentorEmail,
     }
     onCreated(key)
     setLastKey(key)
@@ -58,10 +72,15 @@ export function GenerateKeyPanel({ eas, onCreated }: GenerateKeyPanelProps) {
     setEmail('')
   }
 
+  const remaining = Math.max(0, limit - used)
+
   return (
     <div className="portal-panel">
       <h2 className="portal-panel__title">Generate Key</h2>
-      <p className="portal-panel__lead">Issue a licence key for a client EA from your catalog.</p>
+      <p className="portal-panel__lead">
+        Issue a licence key from your private catalog. Allowance {used} / {limit} ({remaining}{' '}
+        left).
+      </p>
 
       {eas.length === 0 ? (
         <p className="portal-empty glass">No EAs yet. Open Manage EAs and create one first.</p>
@@ -92,7 +111,7 @@ export function GenerateKeyPanel({ eas, onCreated }: GenerateKeyPanelProps) {
             </select>
           </label>
           {error && <p className="portal-form__error">{error}</p>}
-          <button type="submit" className="btn btn--primary btn--wide">
+          <button type="submit" className="btn btn--primary btn--wide" disabled={used >= limit}>
             Generate license key
           </button>
         </form>

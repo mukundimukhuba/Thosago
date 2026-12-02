@@ -9,9 +9,10 @@ import {
 type ManageEAsPanelProps = {
   eas: PulseEA[]
   onChange: (eas: PulseEA[]) => void
+  ownerEmail: string
 }
 
-export function ManageEAsPanel({ eas, onChange }: ManageEAsPanelProps) {
+export function ManageEAsPanel({ eas, onChange, ownerEmail }: ManageEAsPanelProps) {
   const [name, setName] = useState('')
   const [symbols, setSymbols] = useState<string[]>(['XAUUSD'])
   const [imageDataUrl, setImageDataUrl] = useState<string | null>(null)
@@ -60,6 +61,7 @@ export function ManageEAsPanel({ eas, onChange }: ManageEAsPanelProps) {
       imageDataUrl,
       symbols: [...symbols],
       createdAt: Date.now(),
+      ownerEmail,
     }
     onChange([next, ...eas])
     setName('')
