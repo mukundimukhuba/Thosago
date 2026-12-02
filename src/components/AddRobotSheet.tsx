@@ -38,7 +38,7 @@ export function AddRobotSheet({ mode, onClose, onSubmit, portalTarget }: AddRobo
         <h2 id="sheet-title">{title}</h2>
         <p className="sheet__hint">
           {hosted
-            ? 'Deploy a bot to the Cyber Pulse host — mock only for v1.'
+            ? 'Deploy a bot to the Cyber Pulse host.'
             : 'Attach a local EA to your pulse fleet.'}
         </p>
         <form className="sheet__form" onSubmit={handleSubmit}>

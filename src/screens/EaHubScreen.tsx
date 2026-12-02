@@ -22,6 +22,7 @@ type EaHubScreenProps = {
   onRevoked: () => void
   onOpenScanner: () => void
   brokerSession?: BrokerSession | null
+  onConnectMt5?: () => void
   botSignal?: string | null
   onDismissSignal?: () => void
 }
@@ -34,6 +35,7 @@ export function EaHubScreen({
   onRevoked,
   onOpenScanner,
   brokerSession = null,
+  onConnectMt5,
   botSignal = null,
   onDismissSignal,
 }: EaHubScreenProps) {
@@ -190,9 +192,9 @@ export function EaHubScreen({
         <StartPulsePopup
           eaName={hubName}
           eaImage={hubImage}
-          seedKey={session.eaId || session.licenseId}
           brokerSession={brokerSession}
           onClose={() => setPulseOpen(false)}
+          onConnectMt5={onConnectMt5}
         />
       )}
 

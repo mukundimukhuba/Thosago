@@ -5,6 +5,7 @@ import {
   type BrokerCompany,
   type BrokerSession,
 } from '../data/brokers'
+import { formatMoney, loadAccountSummary } from '../data/tradeStats'
 
 type MetaTraderScreenProps = {
   session: BrokerSession | null
@@ -26,8 +27,37 @@ export function MetaTraderScreen({ session, onConnect, onDisconnect }: MetaTrade
   const [password, setPassword] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [liveBalance, setLiveBalance] = useState<string | null>(null)
+  const [balanceError, setBalanceError] = useState<string | null>(null)
 
   const servers = useMemo(() => selected?.servers ?? [], [selected])
+
+  useEffect(() => {
+    if (!session?.token) {
+      setLiveBalance(null)
+      setBalanceError(null)
+      return
+    }
+    let cancelled = false
+    void loadAccountSummary(session)
+      .then((summary) => {
+        if (cancelled) return
+        const amount = Number(summary.balance)
+        const currency = (summary.currency || 'USD').trim() || 'USD'
+        setLiveBalance(
+          Number.isFinite(amount) ? formatMoney(amount, currency) : null,
+        )
+        setBalanceError(null)
+      })
+      .catch((err: unknown) => {
+        if (cancelled) return
+        setLiveBalance(null)
+        setBalanceError(err instanceof Error ? err.message : 'Could not load balance')
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [session])
 
   useEffect(() => {
     const q = query.trim()
@@ -141,6 +171,8 @@ export function MetaTraderScreen({ session, onConnect, onDisconnect }: MetaTrade
               <p>
                 {session.server} · #{session.login}
               </p>
+              {liveBalance && <p className="broker-session__balance">Balance {liveBalance}</p>}
+              {balanceError && <p className="broker-form__error">{balanceError}</p>}
             </div>
           </div>
           <button type="button" className="btn btn--ghost" onClick={onDisconnect}>

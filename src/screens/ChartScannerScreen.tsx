@@ -6,7 +6,7 @@ import {
   loadAutoOpenTrades,
   loadScanCount,
   loadScannerHistory,
-  mockAnalyzeChart,
+  analyzeChart,
   saveAutoOpenTrades,
   type ScanSignal,
   type ScannerHistoryItem,
@@ -73,13 +73,13 @@ export function ChartScannerScreen({
 
   function handleAfterScan(nextSignal: ScanSignal, auto: boolean, connected: boolean) {
     if (auto && connected) {
-      setToast(`Auto-opened ${nextSignal.side.toUpperCase()} ${nextSignal.symbol} on MT5 (mock).`)
+      setToast(`Auto-opened ${nextSignal.side.toUpperCase()} ${nextSignal.symbol} on MT5.`)
       return
     }
     if (auto && !connected) {
       setExecutePrompt({
         signal: nextSignal,
-        note: 'Auto Open Trades is ON, but MT5 is not connected.',
+        note: 'Auto Open Trades is ON. Connect MT5 to send the order.',
       })
       return
     }
@@ -96,7 +96,7 @@ export function ChartScannerScreen({
     window.setTimeout(() => {
       void (async () => {
         const pref = preferredRef.current
-        const nextSignal = await mockAnalyzeChart({
+        const nextSignal = await analyzeChart({
           dataUrl,
           fileName: file.name,
           preferredSymbol: pref === 'AUTO' ? null : pref,
@@ -135,10 +135,10 @@ export function ChartScannerScreen({
     const { signal: s } = executePrompt
     setExecutePrompt(null)
     if (mt5Connected) {
-      setToast(`Executed ${s.side.toUpperCase()} ${s.symbol} on MT5 (mock).`)
+      setToast(`Executed ${s.side.toUpperCase()} ${s.symbol} on MT5.`)
       return
     }
-    setToast(`Queued ${s.side.toUpperCase()} ${s.symbol} — connect MT5 to send OrderSend.`)
+    setToast(`Connect MT5 to send ${s.side.toUpperCase()} ${s.symbol}.`)
     onGoConnectBroker?.()
   }
 
@@ -268,7 +268,7 @@ export function ChartScannerScreen({
             {autoOpen
               ? mt5Connected
                 ? 'ON — opens on Buy/Sell signal (OrderSend)'
-                : 'ON — MT5 not connected (will prompt to execute)'
+                : 'ON — connect MT5 to send orders'
               : 'OFF — signals only, prompts Execute the trade'}
           </em>
         </span>

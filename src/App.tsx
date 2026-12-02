@@ -314,6 +314,7 @@ export default function App() {
               onRevoked={onLicenseRevoked}
               onOpenScanner={openScanner}
               brokerSession={brokerSession}
+              onConnectMt5={() => setTab('metatrader')}
               botSignal={botSignal}
               onDismissSignal={() => setBotSignal(null)}
             />

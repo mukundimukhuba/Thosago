@@ -33,7 +33,7 @@ export function SettingsScreen({ accentId, onAccentChange }: SettingsScreenProps
         </div>
       </section>
 
-      <p className="settings-foot">Cyber Pulse · Mock MT5 · Theme applies app-wide</p>
+      <p className="settings-foot">Cyber Pulse · Theme applies app-wide</p>
     </div>
   )
 }

@@ -1,29 +1,53 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useState } from 'react'
+import type { BrokerSession } from '../data/brokers'
 import {
   formatMoney,
-  getMt5Balance,
-  loadTodayTradeStats,
+  loadPulseSnapshot,
+  type PulseSnapshot,
 } from '../data/tradeStats'
-import type { BrokerSession } from '../data/brokers'
 
 type StartPulsePopupProps = {
   eaName: string
   eaImage: string
-  seedKey?: string
   brokerSession: BrokerSession | null
   onClose: () => void
+  onConnectMt5?: () => void
 }
 
 export function StartPulsePopup({
   eaName,
   eaImage,
-  seedKey = 'default',
   brokerSession,
   onClose,
+  onConnectMt5,
 }: StartPulsePopupProps) {
   const [phase, setPhase] = useState<'orb' | 'stats'>('orb')
-  const stats = useMemo(() => loadTodayTradeStats(seedKey), [seedKey])
-  const balance = useMemo(() => getMt5Balance(brokerSession), [brokerSession])
+  const [loading, setLoading] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const [snapshot, setSnapshot] = useState<PulseSnapshot | null>(null)
+
+  useEffect(() => {
+    if (phase !== 'stats') return
+    let cancelled = false
+    setLoading(true)
+    setError(null)
+    void loadPulseSnapshot(brokerSession)
+      .then((next) => {
+        if (!cancelled) setSnapshot(next)
+      })
+      .catch((err: unknown) => {
+        if (!cancelled) {
+          setSnapshot(brokerSession?.token ? null : { connected: false })
+          setError(err instanceof Error ? err.message : 'Could not load MT5 data')
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false)
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [phase, brokerSession])
 
   return (
     <div className="start-pulse" role="dialog" aria-label={`${eaName} pulse`}>
@@ -44,23 +68,48 @@ export function StartPulsePopup({
         <div className="start-pulse__stats glass-panel">
           <p className="start-pulse__kicker">Today · Africa/Johannesburg</p>
           <h2>{eaName}</h2>
-          <div className="start-pulse__rows">
-            <div className="start-pulse__row is-won">
-              <span>Won</span>
-              <strong>{stats.won}</strong>
+
+          {loading && <p className="start-pulse__status">Loading MT5…</p>}
+          {error && <p className="start-pulse__error">{error}</p>}
+
+          {!loading && snapshot?.connected === false && (
+            <div className="start-pulse__empty">
+              <p>Connect MetaTrader 5 to see today’s won/lost trades and live balance.</p>
+              <button
+                type="button"
+                className="btn btn--primary btn--wide"
+                onClick={() => {
+                  onClose()
+                  onConnectMt5?.()
+                }}
+              >
+                Connect MT5
+              </button>
             </div>
-            <div className="start-pulse__row is-lost">
-              <span>Lost</span>
-              <strong>{stats.lost}</strong>
-            </div>
-            <div className={`start-pulse__row is-balance${balance.source === 'mock' ? ' is-mock' : ''}`}>
-              <span>MT5 balance</span>
-              <strong>{formatMoney(balance.amount, balance.currency)}</strong>
-            </div>
-          </div>
-          <p className={`start-pulse__balance-note${balance.source === 'mock' ? ' is-mock' : ''}`}>
-            {balance.label}
-          </p>
+          )}
+
+          {!loading && snapshot?.connected === true && (
+            <>
+              <div className="start-pulse__rows">
+                <div className="start-pulse__row is-won">
+                  <span>Won</span>
+                  <strong>{snapshot.stats.won}</strong>
+                </div>
+                <div className="start-pulse__row is-lost">
+                  <span>Lost</span>
+                  <strong>{snapshot.stats.lost}</strong>
+                </div>
+                <div className="start-pulse__row is-balance">
+                  <span>MT5 balance</span>
+                  <strong>
+                    {formatMoney(snapshot.balance.amount, snapshot.balance.currency)}
+                  </strong>
+                </div>
+              </div>
+              <p className="start-pulse__balance-note">{snapshot.balance.label}</p>
+            </>
+          )}
+
           <div className="start-pulse__actions">
             <button type="button" className="btn btn--ghost" onClick={() => setPhase('orb')}>
               Back

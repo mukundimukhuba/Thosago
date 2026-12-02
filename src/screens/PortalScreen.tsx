@@ -280,7 +280,7 @@ export function PortalScreen({ admin, onExit, onBroadcastSignal }: PortalScreenP
       {isSuper && activeItem === 'subscription' && <SubscriptionPanel />}
 
       {(activeItem === 'reactivate' || activeItem === 'affiliate') && (
-        <p className="portal-empty glass">Coming soon — mock shell for {titles[activeItem]}.</p>
+        <p className="portal-empty glass">Coming soon — {titles[activeItem]}.</p>
       )}
 
       {menuOpen && (

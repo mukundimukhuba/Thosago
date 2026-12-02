@@ -1,4 +1,4 @@
-import type { BrokerSession } from './brokers'
+import { brokerApiBase, type BrokerSession } from './brokers'
 
 export type DayTradeStats = {
   dayKey: string
@@ -9,11 +9,20 @@ export type DayTradeStats = {
 export type Mt5BalanceView = {
   amount: number
   currency: string
-  source: 'live' | 'mock'
   label: string
 }
 
-const STATS_KEY = 'cyber-pulse-day-trades-v1'
+export type LivePulseSnapshot = {
+  connected: true
+  balance: Mt5BalanceView
+  stats: DayTradeStats
+}
+
+export type DisconnectedPulseSnapshot = {
+  connected: false
+}
+
+export type PulseSnapshot = LivePulseSnapshot | DisconnectedPulseSnapshot
 
 function johannesburgDayKey(ms = Date.now()) {
   return new Intl.DateTimeFormat('en-CA', {
@@ -24,78 +33,146 @@ function johannesburgDayKey(ms = Date.now()) {
   }).format(new Date(ms))
 }
 
-function readJson<T>(key: string, fallback: T): T {
+function johannesburgDayStart() {
+  return `${johannesburgDayKey()}T00:00:00`
+}
+
+function johannesburgDayBounds() {
+  const day = johannesburgDayKey()
+  return { from: `${day}T00:00:00`, to: `${day}T23:59:59` }
+}
+
+async function mt5Get<T>(path: string, token: string): Promise<T> {
+  const url = `${brokerApiBase()}${path}${path.includes('?') ? '&' : '?'}id=${encodeURIComponent(token)}`
+  const res = await fetch(url, { headers: { Accept: 'application/json' } })
+  const text = await res.text()
+  let data: unknown = null
   try {
-    const raw = localStorage.getItem(key)
-    if (!raw) return fallback
-    return JSON.parse(raw) as T
+    data = text ? JSON.parse(text) : null
   } catch {
-    return fallback
+    data = text
   }
+  if (!res.ok) {
+    const msg =
+      data && typeof data === 'object' && data !== null && 'message' in data
+        ? String((data as { message: unknown }).message)
+        : `MT5 request failed (${res.status})`
+    throw new Error(msg)
+  }
+  return data as T
 }
 
-function writeJson(key: string, value: unknown) {
-  localStorage.setItem(key, JSON.stringify(value))
+type AccountSummary = {
+  balance?: number
+  currency?: string | null
+  equity?: number
+  profit?: number
+  synced?: boolean
 }
 
-function hashSeed(input: string) {
-  let h = 2166136261
-  for (let i = 0; i < input.length; i += 1) {
-    h ^= input.charCodeAt(i)
-    h = Math.imul(h, 16777619)
-  }
-  return h >>> 0
+type HistoryOrder = {
+  profit?: number
+  closeTime?: string | null
 }
 
-/** Today's won/lost — Johannesburg day, seeded mock when empty. */
-export function loadTodayTradeStats(seedKey = 'default'): DayTradeStats {
-  const dayKey = johannesburgDayKey()
-  const all = readJson<Record<string, DayTradeStats>>(STATS_KEY, {})
-  const existing = all[dayKey]
-  if (existing && existing.dayKey === dayKey) return existing
-
-  const seed = hashSeed(`${dayKey}|${seedKey}`)
-  const row: DayTradeStats = {
-    dayKey,
-    won: 3 + (seed % 8),
-    lost: seed % 5,
-  }
-  all[dayKey] = row
-  // Drop older days
-  for (const key of Object.keys(all)) {
-    if (key !== dayKey) delete all[key]
-  }
-  writeJson(STATS_KEY, all)
-  return row
+type OrderHistoryPayload = {
+  orders?: HistoryOrder[] | null
 }
 
-/**
- * MT5 balance: stable “live” figure when broker is connected;
- * otherwise a clear mock fallback.
- */
-export function getMt5Balance(session: BrokerSession | null): Mt5BalanceView {
-  if (session) {
-    const seed = hashSeed(`${session.brokerId}|${session.login}|${session.server}`)
-    const base = 2500 + (seed % 17500) + ((seed >> 8) % 100) / 100
-    return {
-      amount: Number(base.toFixed(2)),
-      currency: 'USD',
-      source: 'live',
-      label: `MT5 · ${session.brokerName} #${session.login}`,
+type TradeStatsPayload = {
+  profitability?: {
+    wonTrades?: number
+    lostTrades?: number
+  } | null
+}
+
+function countWonLost(orders: HistoryOrder[]): Pick<DayTradeStats, 'won' | 'lost'> {
+  let won = 0
+  let lost = 0
+  for (const order of orders) {
+    const profit = Number(order.profit)
+    if (!Number.isFinite(profit) || profit === 0) continue
+    if (profit > 0) won += 1
+    else lost += 1
+  }
+  return { won, lost }
+}
+
+function asOrderList(data: unknown): HistoryOrder[] {
+  if (Array.isArray(data)) return data as HistoryOrder[]
+  if (data && typeof data === 'object' && Array.isArray((data as OrderHistoryPayload).orders)) {
+    return (data as OrderHistoryPayload).orders as HistoryOrder[]
+  }
+  return []
+}
+
+async function loadDayWonLost(token: string): Promise<Pick<DayTradeStats, 'won' | 'lost'>> {
+  const from = johannesburgDayStart()
+  try {
+    const stats = await mt5Get<TradeStatsPayload>(
+      `/TradeStats?from=${encodeURIComponent(from)}`,
+      token,
+    )
+    const won = Number(stats.profitability?.wonTrades)
+    const lost = Number(stats.profitability?.lostTrades)
+    if (Number.isFinite(won) && Number.isFinite(lost)) {
+      return { won, lost }
     }
+  } catch {
+    /* fall through to order history */
   }
+
+  const { from: dayFrom, to } = johannesburgDayBounds()
+  try {
+    const history = await mt5Get<OrderHistoryPayload | HistoryOrder[]>(
+      `/OrderHistory?from=${encodeURIComponent(dayFrom)}&to=${encodeURIComponent(to)}&sort=1&ascending=true`,
+      token,
+    )
+    return countWonLost(asOrderList(history))
+  } catch {
+    const closed = await mt5Get<HistoryOrder[]>('/ClosedOrders', token)
+    return countWonLost(asOrderList(closed))
+  }
+}
+
+/** Live account summary for a connected MT5 session. */
+export async function loadAccountSummary(session: BrokerSession): Promise<AccountSummary> {
+  if (!session.token) throw new Error('MT5 is not connected')
+  return mt5Get<AccountSummary>('/AccountSummary', session.token)
+}
+
+/** Live MT5 balance + today's closed trades when session has a Connect token. */
+export async function loadPulseSnapshot(session: BrokerSession | null): Promise<PulseSnapshot> {
+  if (!session?.token) return { connected: false }
+
+  const dayKey = johannesburgDayKey()
+  const [summary, wonLost] = await Promise.all([
+    mt5Get<AccountSummary>('/AccountSummary', session.token),
+    loadDayWonLost(session.token),
+  ])
+
+  const amount = Number(summary.balance)
+  const currency = (summary.currency || 'USD').trim() || 'USD'
+
   return {
-    amount: 10000,
-    currency: 'USD',
-    source: 'mock',
-    label: 'Mock · MT5 not connected',
+    connected: true,
+    balance: {
+      amount: Number.isFinite(amount) ? amount : 0,
+      currency,
+      label: `MT5 · ${session.brokerName} #${session.login}`,
+    },
+    stats: { dayKey, won: wonLost.won, lost: wonLost.lost },
   }
 }
 
 export function formatMoney(amount: number, currency = 'USD') {
-  return new Intl.NumberFormat('en-US', {
-    style: 'currency',
-    currency,
-    minimumFractionDigits: 2,
-  }).format(amount)
+  try {
+    return new Intl.NumberFormat('en-US', {
+      style: 'currency',
+      currency,
+      minimumFractionDigits: 2,
+    }).format(amount)
+  } catch {
+    return `${amount.toFixed(2)} ${currency}`
+  }
 }

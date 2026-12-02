@@ -133,7 +133,7 @@ export function QuotesScreen({
         <p className="quotes-search__hint">
           {brokerConnected
             ? 'Broker connected — type to search its symbols.'
-            : 'Mock catalog — tap Add to set Trades + Lotsize, then Save to Selected.'}
+            : 'Tap Add to set Trades + Lotsize, then Save to Selected.'}
         </p>
       </form>
 

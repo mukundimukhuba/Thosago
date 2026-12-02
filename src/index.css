@@ -384,8 +384,24 @@ img {
   color: var(--text-dim);
 }
 
-.start-pulse__balance-note.is-mock {
-  color: #ffb4bf;
+.start-pulse__status,
+.start-pulse__error,
+.start-pulse__empty p {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--text-dim);
+}
+
+.start-pulse__error {
+  color: var(--pulse-hot);
+}
+
+.start-pulse__empty {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 4px 0 2px;
 }
 
 .start-pulse__actions {
@@ -2830,6 +2846,12 @@ img {
   color: var(--text-mute);
   font-size: 12px;
   letter-spacing: 0.04em;
+}
+
+.broker-session__balance {
+  margin: 6px 0 0;
+  font-size: 13px;
+  color: var(--text-dim);
 }
 
 .broker-session__top {
