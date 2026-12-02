@@ -12,7 +12,7 @@ export default function App() {
   const [tab, setTab] = useState<TabId>('home')
   const [shellEl, setShellEl] = useState<HTMLDivElement | null>(null)
   const [quotesOpen, setQuotesOpen] = useState(false)
-  const [quoteSymbol, setQuoteSymbol] = useState('XAUUSD')
+  const [selectedSymbols, setSelectedSymbols] = useState<string[]>(['XAUUSD'])
   const [brokerSession, setBrokerSession] = useState<BrokerSession | null>(null)
   const [accentId, setAccentId] = useState<AccentId>('crimson')
   const robotsApi = useRobots()
@@ -26,7 +26,7 @@ export default function App() {
   }, [accentId])
 
   function openQuotes(symbol: string) {
-    setQuoteSymbol(symbol)
+    setSelectedSymbols((prev) => (prev.includes(symbol) ? prev : [symbol, ...prev]))
     setQuotesOpen(true)
     setTab('home')
   }
@@ -49,9 +49,11 @@ export default function App() {
         <div className={tab === 'home' ? 'tab-pane is-active' : 'tab-pane'} hidden={tab !== 'home'}>
           {quotesOpen ? (
             <QuotesScreen
-              symbol={quoteSymbol}
+              selected={selectedSymbols}
+              onChangeSelected={setSelectedSymbols}
               onBack={closeQuotes}
-              onSelectSymbol={setQuoteSymbol}
+              onDone={closeQuotes}
+              brokerConnected={Boolean(brokerSession)}
             />
           ) : (
             <HomeScreen

@@ -644,164 +644,196 @@ img {
   color: var(--text);
 }
 
-/* —— Quotes —— */
+/* —— Quotes (symbol picker) —— */
 .screen--quotes {
-  padding: 20px 18px 28px;
+  display: flex;
+  flex-direction: column;
+  min-height: 100%;
+  padding: 18px 16px calc(12px + env(safe-area-inset-bottom, 0px));
 }
 
 .quotes-header {
   display: flex;
   align-items: flex-start;
   gap: 12px;
-  margin-bottom: 18px;
+  margin-bottom: 16px;
 }
 
 .quotes-back {
   width: 40px;
   height: 40px;
-  border-radius: 12px;
-  border: 1px solid var(--stroke-soft);
-  background: rgba(255, 255, 255, 0.04);
-  font-size: 20px;
+  border-radius: 50%;
+  border: 1.5px solid var(--pulse);
+  background: rgba(0, 0, 0, 0.35);
+  color: #fff;
+  font-size: 26px;
   line-height: 1;
+  display: grid;
+  place-items: center;
+  padding-bottom: 2px;
 }
 
 .quotes-kicker {
   margin: 0 0 2px;
-  font-size: 12px;
-  letter-spacing: 0.16em;
+  font-size: 11px;
+  letter-spacing: 0.18em;
   text-transform: uppercase;
-  color: var(--pulse-hot);
+  color: var(--text-mute);
 }
 
 .quotes-header h1 {
   margin: 0;
   font-family: var(--font-display);
-  font-size: 26px;
-  letter-spacing: 0.08em;
+  font-size: 28px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
 }
 
-.quotes-hero {
-  padding: 18px;
-  border-radius: var(--radius);
-  margin-bottom: 18px;
-}
-
-.quotes-pair {
-  display: flex;
-  align-items: baseline;
-  gap: 6px;
-  margin-bottom: 14px;
-  font-family: var(--font-display);
-  font-size: 18px;
-  letter-spacing: 0.12em;
-}
-
-.quotes-pair__sep {
-  color: var(--text-mute);
-}
-
-.quotes-prices {
+.quotes-toggle {
   display: grid;
   grid-template-columns: 1fr 1fr;
-  gap: 12px;
+  gap: 8px;
+  padding: 6px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid var(--stroke-soft);
+  margin-bottom: 14px;
 }
 
-.quotes-label {
-  display: block;
-  font-size: 12px;
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
-  color: var(--text-mute);
-  margin-bottom: 4px;
-}
-
-.quotes-bid,
-.quotes-ask {
-  font-family: var(--font-display);
-  font-size: 26px;
-  font-weight: 700;
-}
-
-.quotes-ask {
-  color: var(--pulse-hot);
-}
-
-.quotes-meta,
-.quotes-range {
-  display: flex;
-  justify-content: space-between;
-  margin-top: 14px;
-  font-size: 14px;
+.quotes-toggle__btn {
+  min-height: 40px;
+  border-radius: 999px;
+  font-family: var(--font-ui);
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
   color: var(--text-dim);
+  transition: background 0.2s, color 0.2s, box-shadow 0.2s;
 }
 
-.quotes-meta .is-up,
-.quotes-row__px .is-up {
-  color: #3dff9a;
+.quotes-toggle__btn.is-active {
+  background: var(--pulse);
+  color: #0a0a0c;
+  box-shadow: 0 0 18px var(--glow-soft);
 }
 
-.quotes-meta .is-down,
-.quotes-row__px .is-down {
-  color: #ff5c6c;
+.quotes-search {
+  margin-bottom: 12px;
 }
 
-.quotes-watch h2 {
-  margin: 0 0 10px;
-  font-family: var(--font-display);
-  font-size: 12px;
-  letter-spacing: 0.16em;
-  text-transform: uppercase;
+.quotes-search input {
+  width: 100%;
+  min-height: 48px;
+  padding: 0 16px;
+  border-radius: 16px;
+  border: 1px solid var(--stroke-soft);
+  background: rgba(20, 20, 26, 0.85);
+  color: var(--text);
+  font-size: 15px;
+  outline: none;
+}
+
+.quotes-search input:focus {
+  border-color: var(--pulse);
+  box-shadow: 0 0 0 3px var(--glow-soft);
+}
+
+.quotes-search input::placeholder {
   color: var(--text-mute);
 }
 
-.quotes-watch ul {
+.quotes-search__hint {
+  margin: 8px 4px 0;
+  font-size: 12px;
+  color: var(--text-mute);
+}
+
+.quotes-board {
+  flex: 1;
+  min-height: 160px;
+  display: flex;
+  flex-direction: column;
+}
+
+.quotes-empty {
+  margin: auto;
+  text-align: center;
+  color: var(--text-mute);
+  font-size: 16px;
+  padding: 40px 12px;
+}
+
+.quotes-pick-list {
   list-style: none;
   margin: 0;
-  padding: 0;
+  padding: 0 0 12px;
   display: flex;
   flex-direction: column;
   gap: 8px;
+  overflow-y: auto;
+  max-height: min(46vh, 420px);
 }
 
-.quotes-row {
+.quotes-pick {
   width: 100%;
   display: flex;
   justify-content: space-between;
   align-items: center;
-  padding: 14px 14px;
-  border-radius: 14px;
+  gap: 12px;
+  padding: 14px 16px;
+  border-radius: 16px;
   background: rgba(255, 255, 255, 0.03);
   border: 1px solid var(--stroke-soft);
   text-align: left;
+  transition: border-color 0.2s, box-shadow 0.2s;
 }
 
-.quotes-row.is-active {
-  border-color: color-mix(in srgb, var(--pulse) 45%, transparent);
-  box-shadow: 0 0 18px var(--glow-soft);
+.quotes-pick:active {
+  border-color: color-mix(in srgb, var(--pulse) 50%, transparent);
+  box-shadow: 0 0 16px var(--glow-soft);
 }
 
-.quotes-row__sym {
+.quotes-pick__sym {
   font-family: var(--font-display);
-  font-size: 14px;
-  letter-spacing: 0.08em;
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
 }
 
-.quotes-row__px {
+.quotes-pick__meta {
   display: flex;
   flex-direction: column;
   align-items: flex-end;
   gap: 2px;
 }
 
-.quotes-row__px em {
+.quotes-pick__meta em {
   font-style: normal;
   font-family: var(--font-display);
-  font-size: 15px;
+  font-size: 14px;
+  color: var(--text-dim);
 }
 
-.quotes-row__px small {
-  font-size: 12px;
+.quotes-pick__meta small {
+  font-size: 11px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--pulse-hot);
+}
+
+.quotes-done {
+  margin-top: 10px;
+  width: 100%;
+  min-height: 48px;
+  border-radius: 999px;
+  border: 1.5px solid var(--pulse);
+  background: rgba(8, 8, 12, 0.75);
+  color: #fff;
+  font-family: var(--font-ui);
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  box-shadow: 0 0 20px var(--glow-soft);
 }
 
 /* —— Brokers / MetaTrader —— */
