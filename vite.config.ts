@@ -1,7 +1,7 @@
 import react from '@vitejs/plugin-react'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { defineConfig, type Plugin } from 'vite'
-import { resolveBrokerLogo } from './api/_brokerLogo.ts'
+import { resolveBrokerLogo } from './lib/brokerLogo.ts'
 
 const BROKER_BASE = (process.env.BROKER_API_URL || 'http://142.93.68.250').replace(/\/$/, '')
 

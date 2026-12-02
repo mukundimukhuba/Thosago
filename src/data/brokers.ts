@@ -130,6 +130,18 @@ export async function searchBrokers(query: string): Promise<BrokerCompany[]> {
       data && typeof data === 'object' && data !== null && 'message' in data
         ? String((data as { message: unknown }).message)
         : `Broker search failed (${res.status})`
+    // Soft-fallback so UI still lists known brokers if proxy/upstream blips
+    if (res.status >= 500) {
+      const q = company.toLowerCase()
+      const fallback = BROKERS.filter((b) => b.name.toLowerCase().includes(q)).map((b) => ({
+        id: b.id,
+        companyName: b.name,
+        logoLetter: letterFromName(b.name),
+        logoUrl: brokerLogoUrl(b.name),
+        servers: b.servers.map((name) => ({ name, access: [] })),
+      }))
+      if (fallback.length) return fallback
+    }
     throw new Error(msg)
   }
 

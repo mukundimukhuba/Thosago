@@ -3,14 +3,24 @@
  * Base URL from BROKER_API_URL secret, fallback http://142.93.68.250
  *
  * Special path: GET /api/mt5/broker-logo?company=&domain=&asset=
+ *
+ * Note: helper lives in /lib (not api/_*) — Vercel ignores api/_ files and would
+ * crash the whole function on import.
  */
-import { resolveBrokerLogo } from '../_brokerLogo'
+import { resolveBrokerLogo } from '../../lib/brokerLogo'
 
 const DEFAULT_BASE = 'http://142.93.68.250'
 
 function baseUrl() {
   const raw = (process.env.BROKER_API_URL || DEFAULT_BASE).trim().replace(/\/$/, '')
   return raw || DEFAULT_BASE
+}
+
+type VercelReq = {
+  method?: string
+  url?: string
+  query?: Record<string, string | string[] | undefined>
+  headers?: Record<string, string | string[] | undefined>
 }
 
 type Res = {
@@ -26,10 +36,20 @@ async function readArrayBuffer(res: Response) {
   return Buffer.from(await res.arrayBuffer())
 }
 
-export default async function handler(
-  req: { method?: string; url?: string; headers?: Record<string, string | string[] | undefined> },
-  res: Res,
-) {
+function pathFromRequest(req: VercelReq): { pathname: string; searchParams: URLSearchParams } {
+  const incoming = new URL(req.url || '/', 'http://localhost')
+  let parts = incoming.pathname.replace(/^\/api\/mt5\/?/, '')
+
+  // Vercel catch-all: query.path is string | string[]
+  const qPath = req.query?.path
+  if ((!parts || parts === '[...path]') && qPath) {
+    parts = Array.isArray(qPath) ? qPath.join('/') : String(qPath)
+  }
+
+  return { pathname: parts.replace(/^\/+|\/+$/g, ''), searchParams: incoming.searchParams }
+}
+
+export default async function handler(req: VercelReq, res: Res) {
   if ((req.method || 'GET').toUpperCase() === 'OPTIONS') {
     res.setHeader('Access-Control-Allow-Origin', '*')
     res.setHeader('Access-Control-Allow-Methods', 'GET,OPTIONS')
@@ -44,14 +64,13 @@ export default async function handler(
   }
 
   try {
-    const incoming = new URL(req.url || '/', 'http://localhost')
-    const parts = incoming.pathname.replace(/^\/api\/mt5\/?/, '')
+    const { pathname: parts, searchParams } = pathFromRequest(req)
 
     if (parts === 'broker-logo' || parts.startsWith('broker-logo')) {
       const logo = await resolveBrokerLogo({
-        company: incoming.searchParams.get('company') || undefined,
-        domain: incoming.searchParams.get('domain') || undefined,
-        asset: incoming.searchParams.get('asset') || undefined,
+        company: searchParams.get('company') || undefined,
+        domain: searchParams.get('domain') || undefined,
+        asset: searchParams.get('asset') || undefined,
       })
       if (!logo) {
         res.status(404).json({ message: 'Logo not found' })
@@ -64,8 +83,13 @@ export default async function handler(
       return
     }
 
-    const target = new URL(parts || '', `${baseUrl()}/`)
-    incoming.searchParams.forEach((value, key) => {
+    if (!parts) {
+      res.status(400).json({ message: 'Missing MT5 API path' })
+      return
+    }
+
+    const target = new URL(parts, `${baseUrl()}/`)
+    searchParams.forEach((value, key) => {
       if (key !== 'path') target.searchParams.set(key, value)
     })
 
@@ -87,7 +111,10 @@ export default async function handler(
     const text = await upstream.text()
     res.setHeader('Content-Type', contentType || 'application/json; charset=utf-8')
     res.setHeader('Cache-Control', 'no-store')
-    res.status(upstream.status).send(text)
+    // Map upstream 201 exception payloads to 4xx so clients don't treat as hard 500s
+    const status =
+      upstream.status === 201 && text.includes('message') ? 400 : upstream.status
+    res.status(status).send(text)
   } catch (err) {
     res.status(502).json({
       message: err instanceof Error ? err.message : 'Broker API proxy failed',

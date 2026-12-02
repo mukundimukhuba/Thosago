@@ -1,5 +1,8 @@
 {
-  "rewrites": [
-    { "source": "/api/mt5/(.*)", "destination": "/api/mt5/[...path]" }
-  ]
+  "functions": {
+    "api/mt5/[...path].ts": {
+      "memory": 1024,
+      "maxDuration": 30
+    }
+  }
 }
