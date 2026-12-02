@@ -242,7 +242,7 @@ export function PortalScreen({ onExit, onBroadcastSignal }: PortalScreenProps) {
               </div>
             ))}
             <button type="button" className="portal-menu__exit" onClick={onExit}>
-              Exit portal
+              EXIT PORTAL
             </button>
           </aside>
         </div>

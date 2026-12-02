@@ -1,11 +1,17 @@
 import { useCallback, useEffect, useState } from 'react'
 import { BottomNav, type TabId } from './components/BottomNav'
 import type { BrokerSession } from './data/brokers'
+import {
+  loadPortalAdmin,
+  savePortalAdmin,
+  type PortalAdminSession,
+} from './data/portalAuth'
 import { loadSession, type ClientSession } from './data/portalStore'
 import { useRobots } from './hooks/useRobots'
 import { EaHubScreen } from './screens/EaHubScreen'
 import { HomeScreen } from './screens/HomeScreen'
 import { MetaTraderScreen } from './screens/MetaTraderScreen'
+import { PortalAuthScreen } from './screens/PortalAuthScreen'
 import { PortalScreen } from './screens/PortalScreen'
 import { QuotesScreen } from './screens/QuotesScreen'
 import { SettingsScreen } from './screens/SettingsScreen'
@@ -37,6 +43,9 @@ export default function App() {
   const [clientSession, setClientSession] = useState<ClientSession | null>(() =>
     typeof window !== 'undefined' ? loadSession() : null,
   )
+  const [portalAdmin, setPortalAdmin] = useState<PortalAdminSession | null>(() =>
+    typeof window !== 'undefined' ? loadPortalAdmin() : null,
+  )
   const [botSignal, setBotSignal] = useState<string | null>(null)
   const robotsApi = useRobots()
 
@@ -55,16 +64,13 @@ export default function App() {
       if (next === 'ea') {
         setClientSession(loadSession())
       }
+      if (next === 'portal') {
+        setPortalAdmin(loadPortalAdmin())
+      }
     }
     window.addEventListener('hashchange', onHash)
     return () => window.removeEventListener('hashchange', onHash)
   }, [])
-
-  useEffect(() => {
-    if (route === null && clientSession && !quotesOpen) {
-      // Keep EA hub as default shell when licensed
-    }
-  }, [route, clientSession, quotesOpen])
 
   function openQuotes(symbol: string) {
     setSelectedSymbols((prev) => (prev.includes(symbol) ? prev : [symbol, ...prev]))
@@ -74,6 +80,19 @@ export default function App() {
 
   function closeQuotes() {
     setQuotesOpen(false)
+  }
+
+  function leavePortalRoute() {
+    setQuotesOpen(false)
+    if (clientSession) {
+      setRoute('ea')
+      window.location.hash = 'ea'
+      setTab('home')
+      return
+    }
+    setRoute(null)
+    clearHash()
+    setTab('home')
   }
 
   function changeTab(next: TabId) {
@@ -88,6 +107,7 @@ export default function App() {
 
   function openPortal() {
     setQuotesOpen(false)
+    setPortalAdmin(loadPortalAdmin())
     setRoute('portal')
     window.location.hash = 'portal'
   }
@@ -99,17 +119,19 @@ export default function App() {
     window.location.hash = 'signup'
   }
 
-  function exitPortal(toHome = false) {
-    if (clientSession) {
-      setRoute('ea')
-      window.location.hash = 'ea'
-      if (toHome) setTab('home')
-      else setTab('settings')
-      return
-    }
-    setRoute(null)
-    clearHash()
-    setTab(toHome ? 'home' : 'settings')
+  /** EXIT PORTAL → auth gate (stay on #portal), not app Home */
+  function exitPortalToAuth() {
+    savePortalAdmin(null)
+    setPortalAdmin(null)
+    setRoute('portal')
+    window.location.hash = 'portal'
+  }
+
+  function onPortalAuthed(session: PortalAdminSession) {
+    savePortalAdmin(session)
+    setPortalAdmin(session)
+    setRoute('portal')
+    window.location.hash = 'portal'
   }
 
   function onActivated(session: ClientSession) {
@@ -121,7 +143,7 @@ export default function App() {
 
   function broadcastSignal(signal: string) {
     setBotSignal(signal)
-    exitPortal(true)
+    leavePortalRoute()
   }
 
   const portalOpen = route === 'portal'
@@ -135,7 +157,11 @@ export default function App() {
       <div className="app-shell" ref={shellRef}>
         <div className="app-atmosphere" aria-hidden />
         <main className="app-main app-main--portal">
-          <PortalScreen onExit={() => exitPortal(false)} onBroadcastSignal={broadcastSignal} />
+          {portalAdmin ? (
+            <PortalScreen onExit={exitPortalToAuth} onBroadcastSignal={broadcastSignal} />
+          ) : (
+            <PortalAuthScreen onAuthed={onPortalAuthed} onBackToSite={leavePortalRoute} />
+          )}
         </main>
       </div>
     )

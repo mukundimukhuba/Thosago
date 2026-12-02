@@ -132,6 +132,205 @@ img {
   padding-bottom: max(16px, env(safe-area-inset-bottom, 0px));
 }
 
+/* —— Portal auth (Cyber Pulse take on EA Converter card) —— */
+.screen--portal-auth {
+  min-height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px 16px 28px;
+}
+
+.pauth-card {
+  width: 100%;
+  max-width: 400px;
+  border-radius: 22px;
+  overflow: hidden;
+  background: linear-gradient(180deg, #121218 0%, #0a0a0e 100%);
+  border: 1px solid var(--stroke);
+  box-shadow:
+    0 24px 60px rgba(0, 0, 0, 0.55),
+    0 0 40px var(--glow-soft);
+}
+
+.pauth-card__banner {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  padding: 28px 20px 22px;
+  background:
+    radial-gradient(ellipse 80% 90% at 50% 120%, rgba(255, 26, 60, 0.35), transparent 60%),
+    linear-gradient(135deg, #2a0510 0%, #ff1a3c 48%, #8a0018 100%);
+}
+
+.pauth-card__logo {
+  width: 64px;
+  height: 64px;
+  border-radius: 16px;
+  object-fit: cover;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+  background: #fff;
+}
+
+.pauth-card__brand {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: #fff;
+}
+
+.pauth-card__body {
+  padding: 18px 20px 22px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.pauth-back {
+  align-self: flex-start;
+  padding: 0;
+  color: var(--text-mute);
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.pauth-back:hover {
+  color: var(--text);
+}
+
+.pauth-title {
+  margin: 4px 0 0;
+  text-align: center;
+  font-family: var(--font-display);
+  font-size: 34px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  color: var(--pulse-hot);
+  line-height: 1.1;
+}
+
+.pauth-title--serif {
+  font-family: var(--font-display);
+}
+
+.pauth-sub {
+  margin: 0;
+  text-align: center;
+  font-size: 13px;
+  font-style: italic;
+  color: var(--text-mute);
+}
+
+.pauth-heading {
+  margin: 10px 0 0;
+  text-align: center;
+  font-size: 17px;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.pauth-lead {
+  margin: 0;
+  text-align: center;
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--text-dim);
+}
+
+.pauth-steps {
+  display: flex;
+  justify-content: center;
+  gap: 8px;
+  margin: 4px 0 2px;
+}
+
+.pauth-steps i {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.18);
+}
+
+.pauth-steps i.is-on {
+  background: var(--pulse);
+  box-shadow: 0 0 10px var(--glow);
+}
+
+.pauth-form {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 6px;
+}
+
+.pauth-form input {
+  width: 100%;
+  min-height: 46px;
+  padding: 0 14px;
+  border-radius: 12px;
+  border: 1px solid var(--stroke);
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--text);
+  outline: none;
+}
+
+.pauth-form input::placeholder {
+  color: var(--text-mute);
+}
+
+.pauth-form input:focus {
+  border-color: var(--pulse);
+  box-shadow: 0 0 0 3px var(--glow-soft);
+}
+
+.pauth-error {
+  margin: 0;
+  color: #ff5c6c;
+  font-size: 13px;
+  text-align: center;
+}
+
+.pauth-forgot {
+  align-self: flex-start;
+  padding: 0;
+  color: var(--pulse-hot);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.pauth-switch {
+  margin: 4px 0 0;
+  text-align: center;
+  font-size: 13px;
+  color: var(--text-dim);
+}
+
+.pauth-switch button {
+  padding: 0;
+  color: var(--pulse-hot);
+  font-weight: 700;
+}
+
+.pauth-legal {
+  margin: 8px 0 0;
+  display: flex;
+  justify-content: center;
+  gap: 18px;
+  font-size: 11px;
+  color: var(--text-mute);
+}
+
+.pauth-pending {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  align-items: stretch;
+}
+
 /* —— Signup —— */
 .screen--signup {
   position: relative;
