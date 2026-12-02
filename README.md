@@ -18,8 +18,14 @@ Set on Vercel / host secrets — never `VITE_*` for keys:
 | `open_Ai_key` | Optional alias if already provisioned |
 | `BROKER_API_URL` | MT5 REST base (default `http://142.93.68.250`) |
 | `BROKER_API_TOKEN` | Optional MT5 API bearer |
+| `SUPABASE_URL` | Supabase project URL |
+| `SUPABASE_ANON_KEY` | Supabase anon/public key (server routes + future client) |
+| `SUPABASE_SERVICE_ROLE_KEY` | Service role — server only, never expose to browser |
 
-`GET /api/strategy/chart` returns `{ configured: true|false }` (no secret values).
+`GET /api/strategy/chart` returns `{ configured: true|false }` (no secret values).  
+`GET /api/supabase/health` returns `{ connected, env, rest }` (booleans only).
+
+Portal / licenses still use `localStorage` until a Supabase data layer is migrated.
 
 ## Scripts
 

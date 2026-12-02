@@ -167,8 +167,56 @@ function strategyPlugin(): Plugin {
   }
 }
 
+async function serveSupabaseHealth(_req: IncomingMessage, res: ServerResponse) {
+  const env = {
+    SUPABASE_URL: Boolean((process.env.SUPABASE_URL || '').trim()),
+    SUPABASE_ANON_KEY: Boolean((process.env.SUPABASE_ANON_KEY || '').trim()),
+    SUPABASE_SERVICE_ROLE_KEY: Boolean(
+      (process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABASE_SERVICE_ROLE || '').trim(),
+    ),
+  }
+  const url = (process.env.SUPABASE_URL || '').trim().replace(/\/$/, '')
+  const anon = (process.env.SUPABASE_ANON_KEY || '').trim()
+  let rest: { ok: boolean; status?: number; error?: string } = { ok: false }
+  if (url && anon) {
+    try {
+      const upstream = await fetch(`${url}/rest/v1/`, {
+        headers: { apikey: anon, Authorization: `Bearer ${anon}`, Accept: 'application/json' },
+      })
+      rest = { ok: upstream.status > 0 && upstream.status < 500, status: upstream.status }
+    } catch (err) {
+      rest = { ok: false, error: err instanceof Error ? err.message : 'unreachable' }
+    }
+  } else {
+    rest = { ok: false, error: 'Missing SUPABASE_URL or SUPABASE_ANON_KEY' }
+  }
+  const connected = env.SUPABASE_URL && env.SUPABASE_ANON_KEY && rest.ok
+  res.statusCode = connected ? 200 : 503
+  res.setHeader('Content-Type', 'application/json')
+  res.setHeader('Cache-Control', 'no-store')
+  res.end(JSON.stringify({ connected, provider: 'supabase', env, rest }))
+}
+
+function supabaseHealthPlugin(): Plugin {
+  return {
+    name: 'supabase-health',
+    configureServer(server) {
+      server.middlewares.use((req, res, next) => {
+        if (req.url?.split('?')[0] !== '/api/supabase/health') return next()
+        void serveSupabaseHealth(req, res)
+      })
+    },
+    configurePreviewServer(server) {
+      server.middlewares.use((req, res, next) => {
+        if (req.url?.split('?')[0] !== '/api/supabase/health') return next()
+        void serveSupabaseHealth(req, res)
+      })
+    },
+  }
+}
+
 export default defineConfig({
-  plugins: [react(), brokerLogoPlugin(), strategyPlugin()],
+  plugins: [react(), brokerLogoPlugin(), strategyPlugin(), supabaseHealthPlugin()],
   server: {
     host: '127.0.0.1',
     port: 5173,
