@@ -16,8 +16,8 @@ export default function App() {
   }, [])
 
   return (
-    <div className="app-shell" ref={shellRef}>
-      <div className="app-atmosphere" aria-hidden />
+    <div className={`app-shell${tab === 'metatrader' ? ' app-shell--stage' : ''}`} ref={shellRef}>
+      {tab !== 'metatrader' && <div className="app-atmosphere" aria-hidden />}
       <main className="app-main">
         <div className={tab === 'metatrader' ? 'tab-pane is-active' : 'tab-pane'} hidden={tab !== 'metatrader'}>
           <MetaTraderScreen robotsApi={robotsApi} portalTarget={shellEl} />
