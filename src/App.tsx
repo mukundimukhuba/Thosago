@@ -1,35 +1,84 @@
-import { useCallback, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { BottomNav, type TabId } from './components/BottomNav'
+import type { BrokerSession } from './data/brokers'
 import { useRobots } from './hooks/useRobots'
 import { HomeScreen } from './screens/HomeScreen'
 import { MetaTraderScreen } from './screens/MetaTraderScreen'
+import { QuotesScreen } from './screens/QuotesScreen'
 import { SettingsScreen } from './screens/SettingsScreen'
+import { accentById, applyAccent, type AccentId } from './theme/accents'
 
 export default function App() {
-  const [tab, setTab] = useState<TabId>('metatrader')
+  const [tab, setTab] = useState<TabId>('home')
   const [shellEl, setShellEl] = useState<HTMLDivElement | null>(null)
+  const [quotesOpen, setQuotesOpen] = useState(false)
+  const [quoteSymbol, setQuoteSymbol] = useState('XAUUSD')
+  const [brokerSession, setBrokerSession] = useState<BrokerSession | null>(null)
+  const [accentId, setAccentId] = useState<AccentId>('crimson')
   const robotsApi = useRobots()
-  const runningCount = robotsApi.robots.filter((r) => r.status === 'running').length
 
   const shellRef = useCallback((node: HTMLDivElement | null) => {
     setShellEl(node)
   }, [])
 
+  useEffect(() => {
+    applyAccent(accentById(accentId))
+  }, [accentId])
+
+  function openQuotes(symbol: string) {
+    setQuoteSymbol(symbol)
+    setQuotesOpen(true)
+    setTab('home')
+  }
+
+  function closeQuotes() {
+    setQuotesOpen(false)
+  }
+
+  function changeTab(next: TabId) {
+    setQuotesOpen(false)
+    setTab(next)
+  }
+
+  const stageMode = tab === 'home' && !quotesOpen
+
   return (
-    <div className={`app-shell${tab === 'metatrader' ? ' app-shell--stage' : ''}`} ref={shellRef}>
-      {tab !== 'metatrader' && <div className="app-atmosphere" aria-hidden />}
+    <div className={`app-shell${stageMode ? ' app-shell--stage' : ''}`} ref={shellRef}>
+      {!stageMode && <div className="app-atmosphere" aria-hidden />}
       <main className="app-main">
-        <div className={tab === 'metatrader' ? 'tab-pane is-active' : 'tab-pane'} hidden={tab !== 'metatrader'}>
-          <MetaTraderScreen robotsApi={robotsApi} portalTarget={shellEl} />
-        </div>
         <div className={tab === 'home' ? 'tab-pane is-active' : 'tab-pane'} hidden={tab !== 'home'}>
-          <HomeScreen robotCount={robotsApi.robots.length} runningCount={runningCount} />
+          {quotesOpen ? (
+            <QuotesScreen
+              symbol={quoteSymbol}
+              onBack={closeQuotes}
+              onSelectSymbol={setQuoteSymbol}
+            />
+          ) : (
+            <HomeScreen
+              robotsApi={robotsApi}
+              portalTarget={shellEl}
+              onOpenQuotes={openQuotes}
+            />
+          )}
         </div>
-        <div className={tab === 'settings' ? 'tab-pane is-active' : 'tab-pane'} hidden={tab !== 'settings'}>
-          <SettingsScreen />
+        <div
+          className={tab === 'metatrader' ? 'tab-pane is-active' : 'tab-pane'}
+          hidden={tab !== 'metatrader'}
+        >
+          <MetaTraderScreen
+            session={brokerSession}
+            onConnect={setBrokerSession}
+            onDisconnect={() => setBrokerSession(null)}
+          />
+        </div>
+        <div
+          className={tab === 'settings' ? 'tab-pane is-active' : 'tab-pane'}
+          hidden={tab !== 'settings'}
+        >
+          <SettingsScreen accentId={accentId} onAccentChange={setAccentId} />
         </div>
       </main>
-      <BottomNav active={tab} onChange={setTab} />
+      <BottomNav active={tab} onChange={changeTab} />
     </div>
   )
 }

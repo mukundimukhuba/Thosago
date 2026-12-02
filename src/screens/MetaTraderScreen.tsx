@@ -1,160 +1,126 @@
-import { useState } from 'react'
-import { AddRobotSheet } from '../components/AddRobotSheet'
-import { NotificationBell } from '../components/NotificationBell'
-import type { useRobots } from '../hooks/useRobots'
-
-type RobotsApi = ReturnType<typeof useRobots>
+import { useMemo, useState, type FormEvent } from 'react'
+import { BROKERS, type BrokerSession } from '../data/brokers'
 
 type MetaTraderScreenProps = {
-  robotsApi: RobotsApi
-  portalTarget?: HTMLElement | null
+  session: BrokerSession | null
+  onConnect: (session: BrokerSession) => void
+  onDisconnect: () => void
 }
 
-const MOCK_NOTES = [
-  'Nova Scalper filled +0.12 lot on EURUSD',
-  'Host heartbeat stable · 3 bots online',
-  'Gold pulse: XAUUSD volatility rising',
-]
+export function MetaTraderScreen({ session, onConnect, onDisconnect }: MetaTraderScreenProps) {
+  const [brokerId, setBrokerId] = useState(BROKERS[0].id)
+  const [server, setServer] = useState(BROKERS[0].servers[0])
+  const [login, setLogin] = useState('')
+  const [password, setPassword] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
 
-export function MetaTraderScreen({ robotsApi, portalTarget }: MetaTraderScreenProps) {
-  const { robots, start, quotes, remove, stop, add } = robotsApi
-  const [sheet, setSheet] = useState<'add' | 'host' | null>(null)
-  const [notifyOpen, setNotifyOpen] = useState(false)
-  const [unread, setUnread] = useState(2)
+  const broker = useMemo(
+    () => BROKERS.find((b) => b.id === brokerId) ?? BROKERS[0],
+    [brokerId],
+  )
 
-  const active = robots[0] ?? null
-
-  function toggleNotify() {
-    setNotifyOpen((o) => {
-      if (!o) setUnread(0)
-      return !o
-    })
+  function onBrokerChange(id: string) {
+    const next = BROKERS.find((b) => b.id === id) ?? BROKERS[0]
+    setBrokerId(next.id)
+    setServer(next.servers[0])
   }
 
-  function onStart() {
-    if (!active) {
-      setSheet('add')
+  function handleSubmit(e: FormEvent) {
+    e.preventDefault()
+    setError(null)
+    if (!login.trim() || !password.trim()) {
+      setError('Login and password are required.')
       return
     }
-    if (active.status === 'running') stop(active.id)
-    else start(active.id)
-  }
-
-  function onQuotes() {
-    if (!active) {
-      setSheet('add')
-      return
-    }
-    quotes(active.id)
-  }
-
-  function onRemove() {
-    if (!active) return
-    remove(active.id)
+    setBusy(true)
+    window.setTimeout(() => {
+      onConnect({
+        brokerId: broker.id,
+        brokerName: broker.name,
+        server,
+        login: login.trim(),
+        connectedAt: Date.now(),
+      })
+      setPassword('')
+      setBusy(false)
+    }, 650)
   }
 
   return (
-    <div className="screen screen--mt-stage">
-      <div className="mt-hero" aria-hidden>
-        <img src="/images/hero.jpg" alt="" className="mt-hero__img" />
-        <div className="mt-hero__veil" />
-        <div className="mt-hero__pulse" />
-      </div>
+    <div className="screen screen--brokers">
+      <header className="brokers-header">
+        <p className="brokers-kicker">MetaTrader 5</p>
+        <h1>Connect broker</h1>
+        <p>Link an MT5 account to run robots on live or demo quotes.</p>
+      </header>
 
-      <div className="mt-top">
-        <NotificationBell count={unread} open={notifyOpen} onClick={toggleNotify} />
-      </div>
-
-      {notifyOpen && (
-        <div className="notify-panel glass" role="region" aria-label="Notifications">
-          {MOCK_NOTES.map((note) => (
-            <p key={note}>{note}</p>
-          ))}
-        </div>
-      )}
-
-      <div className="mt-stage">
-        <div className="mt-control glass-panel">
-          <h1 className="mt-control__brand">Cyber Pulse</h1>
-          <div className="mt-actions" role="group" aria-label="Robot actions">
-            <button type="button" className="mt-action" onClick={onStart}>
-              <span className="mt-action__icon" aria-hidden>
-                {active?.status === 'running' ? (
-                  <svg viewBox="0 0 24 24" width="28" height="28">
-                    <rect x="6" y="5" width="4" height="14" rx="1" fill="currentColor" />
-                    <rect x="14" y="5" width="4" height="14" rx="1" fill="currentColor" />
-                  </svg>
-                ) : (
-                  <svg viewBox="0 0 24 24" width="28" height="28">
-                    <path d="M8 5.5v13l11-6.5-11-6.5Z" fill="currentColor" />
-                  </svg>
-                )}
-              </span>
-              <span className="mt-action__label">{active?.status === 'running' ? 'STOP' : 'START'}</span>
-            </button>
-            <button
-              type="button"
-              className={`mt-action${active?.status === 'quotes' ? ' is-lit' : ''}`}
-              onClick={onQuotes}
-            >
-              <span className="mt-action__icon" aria-hidden>
-                <svg viewBox="0 0 24 24" width="28" height="28" fill="none">
-                  <path
-                    d="M3 16.5 8.2 10l3.3 3.8L17 7.5 21 12"
-                    stroke="currentColor"
-                    strokeWidth="2"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                  />
-                </svg>
-              </span>
-              <span className="mt-action__label">QUOTES</span>
-            </button>
-            <button type="button" className="mt-action" onClick={onRemove} disabled={!active}>
-              <span className="mt-action__icon" aria-hidden>
-                <svg viewBox="0 0 24 24" width="28" height="28" fill="none">
-                  <path
-                    d="M5 7h14M10 7V5h4v2m-6 0 1 12h6l1-12"
-                    stroke="currentColor"
-                    strokeWidth="2"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                  />
-                </svg>
-              </span>
-              <span className="mt-action__label">REMOVE</span>
-            </button>
-          </div>
-        </div>
-
-        <p className="mt-powered">POWERED BY Pulse Core</p>
-
-        <div className="mt-dock glass-panel">
-          <div className="mt-dock__add-block">
-            <span className="mt-dock__plus" aria-hidden>
-              +
-            </span>
-            <div className="mt-dock__labels">
-              <button type="button" className="mt-dock__primary" onClick={() => setSheet('add')}>
-                ADD ROBOT
-              </button>
-              <button type="button" className="mt-dock__secondary" onClick={() => setSheet('host')}>
-                HOST ROBOT
-              </button>
+      {session ? (
+        <section className="broker-session glass" aria-label="Connected account">
+          <div className="broker-session__top">
+            <span className="broker-session__dot" aria-hidden />
+            <div>
+              <strong>{session.brokerName}</strong>
+              <p>
+                {session.server} · #{session.login}
+              </p>
             </div>
           </div>
-          <div className="mt-dock__avatar" aria-hidden>
-            <img src="/images/hero.jpg" alt="" />
-          </div>
-        </div>
-      </div>
-
-      <AddRobotSheet
-        mode={sheet}
-        onClose={() => setSheet(null)}
-        onSubmit={add}
-        portalTarget={portalTarget}
-      />
+          <button type="button" className="btn btn--ghost" onClick={onDisconnect}>
+            Disconnect
+          </button>
+        </section>
+      ) : (
+        <form className="broker-form glass" onSubmit={handleSubmit}>
+          <label>
+            Broker
+            <select value={brokerId} onChange={(e) => onBrokerChange(e.target.value)}>
+              {BROKERS.map((b) => (
+                <option key={b.id} value={b.id}>
+                  {b.name}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label>
+            Server
+            <select value={server} onChange={(e) => setServer(e.target.value)}>
+              {broker.servers.map((s) => (
+                <option key={s} value={s}>
+                  {s}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label>
+            Login
+            <input
+              value={login}
+              onChange={(e) => setLogin(e.target.value)}
+              inputMode="numeric"
+              autoComplete="username"
+              placeholder="12345678"
+              required
+            />
+          </label>
+          <label>
+            Password
+            <input
+              type="password"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              autoComplete="current-password"
+              placeholder="••••••••"
+              required
+            />
+          </label>
+          {error && <p className="broker-form__error">{error}</p>}
+          <button type="submit" className="btn btn--primary btn--wide" disabled={busy}>
+            {busy ? 'Connecting…' : 'Connect MT5'}
+          </button>
+          <p className="broker-form__note">Mock connect only — no credentials leave this device.</p>
+        </form>
+      )}
     </div>
   )
 }
