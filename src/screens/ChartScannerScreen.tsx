@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from 'react'
 import {
   attachTpLadder,
   decideTradeStrategy,
+  SCANNER_UNAVAILABLE_MSG,
+  ScannerUnavailableError,
   type StrategyPlan,
 } from '../data/aiStrategy'
 import {
@@ -30,7 +32,7 @@ type ChartScannerScreenProps = {
   onGoConnectBroker?: () => void
 }
 
-type RadarStatus = 'idle' | 'initialising' | 'scanning' | 'ready'
+type RadarStatus = 'idle' | 'initialising' | 'scanning' | 'ready' | 'unavailable'
 
 type ExecutePrompt = {
   signal: StrategyPlan
@@ -174,41 +176,52 @@ export function ChartScannerScreen({
     setChartPreview(dataUrl)
     window.setTimeout(() => {
       void (async () => {
-        const decision = await decideTradeStrategy({
-          dataUrl,
-          fileName: file.name,
-          preferredSymbol: null,
-          ocrText: null,
-        })
-        let nextSignal: StrategyPlan = decision
-        const token = sessionRef.current?.token
-        if (token) {
-          try {
-            const quote = await getQuote(token, decision.symbol)
-            const entry =
-              decision.side === 'Buy'
-                ? Number(quote.ask ?? quote.bid)
-                : Number(quote.bid ?? quote.ask)
-            nextSignal = attachTpLadder(decision, entry)
-          } catch {
-            nextSignal = decision
+        try {
+          const decision = await decideTradeStrategy({
+            dataUrl,
+            fileName: file.name,
+            preferredSymbol: null,
+            ocrText: null,
+          })
+          let nextSignal: StrategyPlan = decision
+          const token = sessionRef.current?.token
+          if (token) {
+            try {
+              const quote = await getQuote(token, decision.symbol)
+              const entry =
+                decision.side === 'Buy'
+                  ? Number(quote.ask ?? quote.bid)
+                  : Number(quote.bid ?? quote.ask)
+              nextSignal = attachTpLadder(decision, entry)
+            } catch {
+              nextSignal = decision
+            }
           }
+          setSignal(nextSignal)
+          const next = addScannerHistory({
+            label: `${nextSignal.side} ${nextSignal.symbol}`,
+            source,
+            previewDataUrl: dataUrl,
+            symbol: nextSignal.symbol,
+            side: nextSignal.side,
+            reason: `${nextSignal.reason} · ${nextSignal.source}`,
+          })
+          setHistory(next)
+          setScanCount(loadScanCount())
+          setStatus('ready')
+          const connectedNow = Boolean(sessionRef.current?.token)
+          handleAfterScan(nextSignal, loadAutoOpenTrades(), connectedNow)
+        } catch (err) {
+          // No heuristic / fake Buy·Sell when OpenAI is keyless, unpaid, or down
+          setSignal(null)
+          setExecutePrompt(null)
+          setStatus('unavailable')
+          setToast(
+            err instanceof ScannerUnavailableError
+              ? err.message
+              : SCANNER_UNAVAILABLE_MSG,
+          )
         }
-        setSignal(nextSignal)
-        const next = addScannerHistory({
-          label: `${nextSignal.side} ${nextSignal.symbol}`,
-          source,
-          previewDataUrl: dataUrl,
-          symbol: nextSignal.symbol,
-          side: nextSignal.side,
-          reason: `${nextSignal.reason} · ${nextSignal.source}`,
-        })
-        setHistory(next)
-        setScanCount(loadScanCount())
-        setStatus('ready')
-        // Re-read live session so Auto Open still OrderSends if connect landed during scan
-        const connectedNow = Boolean(sessionRef.current?.token)
-        handleAfterScan(nextSignal, loadAutoOpenTrades(), connectedNow)
       })()
     }, 900)
   }
@@ -247,7 +260,9 @@ export function ChartScannerScreen({
         ? 'SCANNING'
         : status === 'ready'
           ? 'SIGNAL LOCKED'
-          : 'READY'
+          : status === 'unavailable'
+            ? 'UNAVAILABLE'
+            : 'READY'
 
   return (
     <div className="screen screen--scanner">
@@ -281,6 +296,12 @@ export function ChartScannerScreen({
         </p>
       </div>
 
+      {status === 'unavailable' && (
+        <p className="scanner-unavailable glass" role="status">
+          {SCANNER_UNAVAILABLE_MSG}
+        </p>
+      )}
+
       {signal && status === 'ready' && (
         <section
           className={`scanner-result glass${signal.side === 'Buy' ? ' is-buy' : ' is-sell'}`}
@@ -300,7 +321,7 @@ export function ChartScannerScreen({
               {signal.reason}
               <em className="scanner-result__src">
                 {' '}
-                · {signal.source === 'openai' ? 'OpenAI' : 'Heuristic'}
+                · OpenAI
                 {signal.ladder
                   ? ` · RR 1:3 · SL ${signal.ladder.stoploss} · TP1 ${signal.ladder.takeprofits[0]} · TP2 ${signal.ladder.takeprofits[1]} · TP3 ${signal.ladder.takeprofits[2]}`
                   : ' · RR 1:3 ready'}

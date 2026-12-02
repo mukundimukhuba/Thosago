@@ -1,13 +1,13 @@
 /**
  * AI trade strategy layer.
  *
- * Calls same-origin POST /api/strategy/chart (server holds open_Ai_key / OPENAI_API_KEY).
- * Falls back to local chart heuristic when the API is unavailable or keyless.
+ * Same-origin POST /api/strategy/chart (server OPENAI_API_KEY).
+ * No heuristic fallback — if OpenAI is missing/unpaid/fails, scanner is unavailable.
  */
-import { analyzeChart, type AnalyzeChartInput, type ScanSignal, type TradeSide } from './scannerStore'
+import type { AnalyzeChartInput, ScanSignal, TradeSide } from './scannerStore'
 import { buildTpLadder, type TpLadder } from './tradePlan'
 
-export type StrategySource = 'heuristic' | 'openai'
+export type StrategySource = 'openai'
 
 export type StrategyDecision = ScanSignal & {
   confidence: number
@@ -19,6 +19,15 @@ export type StrategyPlan = StrategyDecision & {
   ladder?: TpLadder
 }
 
+export const SCANNER_UNAVAILABLE_MSG = 'scanner not available at the moment'
+
+export class ScannerUnavailableError extends Error {
+  constructor(message = SCANNER_UNAVAILABLE_MSG) {
+    super(message)
+    this.name = 'ScannerUnavailableError'
+  }
+}
+
 type OpenAiStrategyResponse = {
   symbol?: string
   side?: TradeSide | string
@@ -26,13 +35,16 @@ type OpenAiStrategyResponse = {
   confidence?: number
   model?: string
   source?: string
+  message?: string
+  code?: string
 }
 
 async function callServerOpenAiStrategy(
   input: AnalyzeChartInput,
-): Promise<StrategyDecision | null> {
+): Promise<StrategyDecision> {
+  let res: Response
   try {
-    const res = await fetch('/api/strategy/chart', {
+    res = await fetch('/api/strategy/chart', {
       method: 'POST',
       headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -40,46 +52,47 @@ async function callServerOpenAiStrategy(
           ? input.dataUrl.slice(0, 900_000)
           : input.dataUrl,
         fileName: input.fileName ?? null,
-        // Symbol comes from vision OCR of MT5 header — no preferred override
         preferredSymbol: null,
         ocrText: null,
         promptVersion: 2,
         provider: 'openai',
       }),
     })
-    if (!res.ok) return null
-    const data = (await res.json()) as OpenAiStrategyResponse
-    const sideRaw = String(data.side || '').toLowerCase()
-    const side: TradeSide | null =
-      sideRaw === 'buy' ? 'Buy' : sideRaw === 'sell' ? 'Sell' : null
-    // Keep broker suffixes (.cent) — only normalize base casing server-side
-    const symbol = String(data.symbol || '').trim()
-    if (!side || !symbol) return null
-    return {
-      symbol,
-      side,
-      reason: String(data.reason || 'OpenAI strategy signal').trim(),
-      confidence: Math.max(0, Math.min(1, Number(data.confidence) || 0.7)),
-      source: 'openai',
-      model: data.model ? String(data.model) : 'openai',
-    }
   } catch {
-    return null
+    throw new ScannerUnavailableError()
+  }
+
+  let data: OpenAiStrategyResponse | null = null
+  try {
+    data = (await res.json()) as OpenAiStrategyResponse
+  } catch {
+    data = null
+  }
+
+  if (!res.ok) {
+    // Missing key, unpaid/quota, upstream failure — never invent Buy/Sell
+    throw new ScannerUnavailableError()
+  }
+
+  const sideRaw = String(data?.side || '').toLowerCase()
+  const side: TradeSide | null =
+    sideRaw === 'buy' ? 'Buy' : sideRaw === 'sell' ? 'Sell' : null
+  const symbol = String(data?.symbol || '').trim()
+  if (!side || !symbol) throw new ScannerUnavailableError()
+
+  return {
+    symbol,
+    side,
+    reason: String(data?.reason || 'OpenAI strategy signal').trim(),
+    confidence: Math.max(0, Math.min(1, Number(data?.confidence) || 0.7)),
+    source: 'openai',
+    model: data?.model ? String(data.model) : 'openai',
   }
 }
 
-/** Resolve Buy/Sell + reason. Prefers server OpenAI route; else heuristic. */
+/** OpenAI-only. Throws ScannerUnavailableError when keyless / unpaid / failed. */
 export async function decideTradeStrategy(input: AnalyzeChartInput): Promise<StrategyDecision> {
-  const fromAi = await callServerOpenAiStrategy(input)
-  if (fromAi) return fromAi
-
-  const signal = await analyzeChart(input)
-  return {
-    ...signal,
-    confidence: 0.55,
-    source: 'heuristic',
-    model: 'cyber-pulse-chart-v1',
-  }
+  return callServerOpenAiStrategy(input)
 }
 
 /** Attach a TP1/TP2/TP3 ladder (RR 1:3) when an entry quote is available. */
