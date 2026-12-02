@@ -866,21 +866,6 @@ img {
   border-radius: 22px;
 }
 
-@media (max-height: 640px) {
-  .signup-logo {
-    width: min(28vw, 112px);
-    height: min(28vw, 112px);
-  }
-
-  .signup-brand {
-    font-size: clamp(1.45rem, 6vw, 1.85rem);
-  }
-
-  .signup-lead {
-    margin-bottom: 12px;
-  }
-}
-
 .signup-brand {
   margin: 0;
   font-family: var(--font-display);
@@ -894,6 +879,21 @@ img {
   margin: 0 0 18px;
   font-size: 15px;
   color: var(--text-dim);
+}
+
+@media (max-height: 640px) {
+  .signup-logo {
+    width: min(28vw, 112px);
+    height: min(28vw, 112px);
+  }
+
+  .signup-brand {
+    font-size: clamp(1.45rem, 6vw, 1.85rem);
+  }
+
+  .signup-lead {
+    margin-bottom: 12px;
+  }
 }
 
 .signup-form {
