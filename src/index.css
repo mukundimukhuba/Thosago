@@ -378,6 +378,85 @@ img {
   color: var(--pulse-hot);
 }
 
+.start-pulse__row.is-tappable {
+  width: 100%;
+  cursor: pointer;
+  text-align: left;
+  font: inherit;
+  color: inherit;
+}
+
+.start-pulse__row.is-tappable:focus-visible {
+  outline: 2px solid var(--pulse-hot);
+  outline-offset: 2px;
+}
+
+.start-pulse__running {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  padding: 8px 12px;
+  border-radius: 12px;
+  border: 1px solid rgba(34, 197, 160, 0.35);
+  background: rgba(34, 197, 160, 0.12);
+  font-size: 12px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: #22c5a0;
+}
+
+.start-pulse__running-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #22c5a0;
+  box-shadow: 0 0 0 0 rgba(34, 197, 160, 0.7);
+  animation: runningPulse 1.6s ease-out infinite;
+}
+
+@keyframes runningPulse {
+  0% {
+    box-shadow: 0 0 0 0 rgba(34, 197, 160, 0.55);
+  }
+  70% {
+    box-shadow: 0 0 0 8px rgba(34, 197, 160, 0);
+  }
+  100% {
+    box-shadow: 0 0 0 0 rgba(34, 197, 160, 0);
+  }
+}
+
+.start-pulse__symbols {
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: 14px;
+  border: 1px solid var(--stroke-soft);
+  background: rgba(0, 0, 0, 0.22);
+}
+
+.start-pulse__symbols-kicker {
+  margin: 0 0 8px;
+  font-size: 11px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--text-mute);
+}
+
+.start-pulse__symbols ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.start-pulse__symbols li {
+  font-size: 13px;
+  color: var(--text-dim);
+}
+
 .start-pulse__balance-note {
   margin: 0;
   font-size: 12px;
@@ -2866,6 +2945,98 @@ img {
 
 .broker-session__balance {
   margin: 6px 0 0;
+  font-size: 13px;
+  color: var(--text-dim);
+}
+
+.broker-session__running {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 12px;
+  padding: 8px 12px;
+  border-radius: 12px;
+  border: 1px solid rgba(34, 197, 160, 0.35);
+  background: rgba(34, 197, 160, 0.12);
+  font-size: 12px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: #22c5a0;
+}
+
+.broker-session__running-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #22c5a0;
+  animation: runningPulse 1.6s ease-out infinite;
+}
+
+.broker-session__day {
+  margin-top: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.broker-session__day-kicker {
+  margin: 0;
+  font-size: 11px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--text-mute);
+}
+
+.broker-session__day-rows {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.broker-session__stat {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: 14px;
+  border: 1px solid var(--stroke-soft);
+  background: rgba(0, 0, 0, 0.28);
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.broker-session__stat span {
+  font-size: 11px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--text-mute);
+}
+
+.broker-session__stat strong {
+  font-family: var(--font-display);
+  font-size: 18px;
+}
+
+.broker-session__stat.is-won strong {
+  color: #22c5a0;
+}
+
+.broker-session__stat.is-lost strong {
+  color: var(--pulse-hot);
+}
+
+.broker-session__symbols {
+  margin: 0;
+  padding: 10px 12px;
+  list-style: none;
+  border-radius: 14px;
+  border: 1px solid var(--stroke-soft);
+  background: rgba(0, 0, 0, 0.22);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
   font-size: 13px;
   color: var(--text-dim);
 }

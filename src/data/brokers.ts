@@ -239,6 +239,51 @@ export type OrderSendResult = {
   profit?: number
 }
 
+const symbolListCache = new Map<string, { at: number; symbols: string[] }>()
+
+export async function listBrokerSymbols(token: string): Promise<string[]> {
+  const cached = symbolListCache.get(token)
+  if (cached && Date.now() - cached.at < 5 * 60_000) return cached.symbols
+  const data = await mt5Json<string[]>('/SymbolList', token)
+  const symbols = Array.isArray(data) ? data.map(String) : []
+  symbolListCache.set(token, { at: Date.now(), symbols })
+  return symbols
+}
+
+/**
+ * Map app symbol (e.g. XAUUSD) onto the broker’s SymbolList entry
+ * (e.g. XAUUSD.cent) before OrderSend / quotes.
+ */
+export function matchBrokerSymbol(wanted: string, available: string[]): string {
+  const raw = wanted.trim()
+  if (!raw || available.length === 0) return raw
+  const upper = raw.toUpperCase()
+  const exact = available.find((s) => s === raw || s.toUpperCase() === upper)
+  if (exact) return exact
+
+  const base = upper.replace(/\.(CENT|M|PRO|RAW|ECN|MINI|MICRO|S)$/i, '')
+  const exactBase = available.find((s) => s.toUpperCase() === base)
+  if (exactBase) return exactBase
+
+  const prefixed = available.filter((s) => {
+    const u = s.toUpperCase()
+    return u === base || u.startsWith(`${base}.`) || u.startsWith(`${base}_`) || u.startsWith(`${base}-`)
+  })
+  if (prefixed.length === 0) return raw
+  const cent = prefixed.find((s) => /\.cent\b/i.test(s) || /cent$/i.test(s))
+  if (cent) return cent
+  return prefixed[0]
+}
+
+export async function resolveBrokerSymbol(token: string, symbol: string): Promise<string> {
+  try {
+    const list = await listBrokerSymbols(token)
+    return matchBrokerSymbol(symbol, list)
+  } catch {
+    return symbol.trim()
+  }
+}
+
 export async function orderSendMarket(input: {
   token: string
   symbol: string
@@ -248,13 +293,15 @@ export async function orderSendMarket(input: {
 }): Promise<OrderSendResult> {
   const volume = Math.max(0.01, Math.min(100, Number(input.volume) || 0.01))
   const operation = input.side === 'Buy' ? 0 : 1
+  const symbol = await resolveBrokerSymbol(input.token, input.symbol)
   const params = new URLSearchParams({
-    symbol: input.symbol.trim().toUpperCase(),
+    symbol,
     operation: String(operation),
     volume: String(volume),
   })
   if (input.comment) params.set('comment', input.comment)
-  return mt5Json<OrderSendResult>(`/OrderSendSafe?${params.toString()}`, input.token)
+  const result = await mt5Json<OrderSendResult>(`/OrderSendSafe?${params.toString()}`, input.token)
+  return { ...result, symbol: result.symbol || symbol }
 }
 
 export async function checkMt5Connect(token: string): Promise<string> {
@@ -274,11 +321,19 @@ export type LiveQuote = {
 }
 
 export async function getQuote(token: string, symbol: string): Promise<LiveQuote> {
-  return mt5Json<LiveQuote>(`/GetQuote?symbol=${encodeURIComponent(symbol)}`, token)
+  const resolved = await resolveBrokerSymbol(token, symbol)
+  return mt5Json<LiveQuote>(`/GetQuote?symbol=${encodeURIComponent(resolved)}`, token)
 }
 
 export async function getQuoteMany(token: string, symbols: string[]): Promise<LiveQuote[]> {
-  const unique = [...new Set(symbols.map((s) => s.trim().toUpperCase()).filter(Boolean))]
+  const list = await listBrokerSymbols(token).catch(() => [] as string[])
+  const unique = [
+    ...new Set(
+      symbols
+        .map((s) => matchBrokerSymbol(s.trim(), list.length ? list : [s.trim()]))
+        .filter(Boolean),
+    ),
+  ]
   if (unique.length === 0) return []
   // API accepts repeated symbol query params on GetQuoteMany
   const qs = unique.map((s) => `symbols=${encodeURIComponent(s)}`).join('&')
@@ -290,7 +345,10 @@ export async function getQuoteMany(token: string, symbols: string[]): Promise<Li
     const rows = await Promise.all(
       unique.map(async (symbol) => {
         try {
-          return await getQuote(token, symbol)
+          return await mt5Json<LiveQuote>(
+            `/GetQuote?symbol=${encodeURIComponent(symbol)}`,
+            token,
+          )
         } catch {
           return { symbol } satisfies LiveQuote
         }

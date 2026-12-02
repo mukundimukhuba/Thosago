@@ -1,85 +1,28 @@
 import react from '@vitejs/plugin-react'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { defineConfig, type Plugin } from 'vite'
+import { resolveBrokerLogo } from './api/_brokerLogo.ts'
 
 const BROKER_BASE = (process.env.BROKER_API_URL || 'http://142.93.68.250').replace(/\/$/, '')
 
 async function serveBrokerLogo(req: IncomingMessage, res: ServerResponse) {
   const url = new URL(req.url || '/', 'http://localhost')
-  const company = (url.searchParams.get('company') || '').trim()
-  const domainParam = (url.searchParams.get('domain') || '').trim().toLowerCase()
-  if (!company && !domainParam) {
-    res.statusCode = 400
-    res.setHeader('Content-Type', 'application/json')
-    res.end(JSON.stringify({ message: 'company or domain required' }))
-    return
-  }
-
-  const tries: string[] = []
-  if (company) {
-    const q = encodeURIComponent(company)
-    tries.push(
-      `${BROKER_BASE}/Logo?company=${q}`,
-      `${BROKER_BASE}/CompanyLogo?company=${q}`,
-      `${BROKER_BASE}/BrokerLogo?company=${q}`,
-      `${BROKER_BASE}/logo?company=${q}`,
-    )
-  }
-
-  for (const target of tries) {
-    try {
-      const upstream = await fetch(target, {
-        headers: { Accept: 'image/*,application/octet-stream,*/*' },
-      })
-      if (!upstream.ok) continue
-      const ctype = upstream.headers.get('content-type') || ''
-      if (!ctype.startsWith('image/') && !ctype.includes('octet-stream')) continue
-      const buf = Buffer.from(await upstream.arrayBuffer())
-      if (buf.length < 32) continue
-      res.statusCode = 200
-      res.setHeader('Content-Type', ctype.startsWith('image/') ? ctype : 'image/png')
-      res.setHeader('Cache-Control', 'public, max-age=86400')
-      res.end(buf)
-      return
-    } catch {
-      /* next */
-    }
-  }
-
-  const domain =
-    domainParam ||
-    company
-      .toLowerCase()
-      .replace(/\(.*?\)/g, ' ')
-      .replace(/[^a-z0-9\s.-]/g, ' ')
-      .trim()
-      .split(/\s+/)[0]
-
-  if (!domain) {
+  const logo = await resolveBrokerLogo({
+    company: url.searchParams.get('company') || undefined,
+    domain: url.searchParams.get('domain') || undefined,
+    asset: url.searchParams.get('asset') || undefined,
+  })
+  if (!logo) {
     res.statusCode = 404
-    res.end()
+    res.setHeader('Content-Type', 'application/json')
+    res.end(JSON.stringify({ message: 'Logo not found' }))
     return
   }
-
-  const host = domain.includes('.') ? domain : `${domain}.com`
-  const favicon = `https://www.google.com/s2/favicons?domain=${encodeURIComponent(host)}&sz=128`
-  try {
-    const upstream = await fetch(favicon, { headers: { Accept: 'image/*' } })
-    if (!upstream.ok) {
-      res.statusCode = 404
-      res.end()
-      return
-    }
-    const buf = Buffer.from(await upstream.arrayBuffer())
-    res.statusCode = 200
-    res.setHeader('Content-Type', upstream.headers.get('content-type') || 'image/png')
-    res.setHeader('Cache-Control', 'public, max-age=86400')
-    res.setHeader('X-Logo-Source', 'favicon-fallback')
-    res.end(buf)
-  } catch {
-    res.statusCode = 502
-    res.end()
-  }
+  res.statusCode = 200
+  res.setHeader('Content-Type', logo.contentType)
+  res.setHeader('Cache-Control', 'public, max-age=86400')
+  res.setHeader('X-Logo-Source', logo.source)
+  res.end(logo.body)
 }
 
 function brokerLogoPlugin(): Plugin {
@@ -100,7 +43,6 @@ function brokerLogoPlugin(): Plugin {
   }
 }
 
-// https://vite.dev/config/
 export default defineConfig({
   plugins: [react(), brokerLogoPlugin()],
   server: {

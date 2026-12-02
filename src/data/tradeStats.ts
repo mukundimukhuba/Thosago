@@ -6,6 +6,12 @@ export type DayTradeStats = {
   lost: number
 }
 
+export type SymbolDayStats = {
+  symbol: string
+  won: number
+  lost: number
+}
+
 export type Mt5BalanceView = {
   amount: number
   currency: string
@@ -16,6 +22,10 @@ export type LivePulseSnapshot = {
   connected: true
   balance: Mt5BalanceView
   stats: DayTradeStats
+  bySymbol: SymbolDayStats[]
+  /** Open market positions from OpenedOrders */
+  running: number
+  syncedAt: number
 }
 
 export type DisconnectedPulseSnapshot = {
@@ -24,7 +34,7 @@ export type DisconnectedPulseSnapshot = {
 
 export type PulseSnapshot = LivePulseSnapshot | DisconnectedPulseSnapshot
 
-function johannesburgDayKey(ms = Date.now()) {
+export function johannesburgDayKey(ms = Date.now()) {
   return new Intl.DateTimeFormat('en-CA', {
     timeZone: 'Africa/Johannesburg',
     year: 'numeric',
@@ -71,19 +81,34 @@ type AccountSummary = {
 }
 
 type HistoryOrder = {
+  symbol?: string | null
   profit?: number
   closeTime?: string | null
+  closeTimestampUTC?: number | null
+}
+
+type OpenedOrder = {
+  ticket?: number
+  symbol?: string | null
+  lots?: number
+  profit?: number
 }
 
 type OrderHistoryPayload = {
   orders?: HistoryOrder[] | null
 }
 
-type TradeStatsPayload = {
-  profitability?: {
-    wonTrades?: number
-    lostTrades?: number
-  } | null
+function asOrderList(data: unknown): HistoryOrder[] {
+  if (Array.isArray(data)) return data as HistoryOrder[]
+  if (data && typeof data === 'object' && Array.isArray((data as OrderHistoryPayload).orders)) {
+    return (data as OrderHistoryPayload).orders as HistoryOrder[]
+  }
+  return []
+}
+
+function asOpenedList(data: unknown): OpenedOrder[] {
+  if (Array.isArray(data)) return data as OpenedOrder[]
+  return []
 }
 
 function countWonLost(orders: HistoryOrder[]): Pick<DayTradeStats, 'won' | 'lost'> {
@@ -98,41 +123,48 @@ function countWonLost(orders: HistoryOrder[]): Pick<DayTradeStats, 'won' | 'lost
   return { won, lost }
 }
 
-function asOrderList(data: unknown): HistoryOrder[] {
-  if (Array.isArray(data)) return data as HistoryOrder[]
-  if (data && typeof data === 'object' && Array.isArray((data as OrderHistoryPayload).orders)) {
-    return (data as OrderHistoryPayload).orders as HistoryOrder[]
+function groupBySymbol(orders: HistoryOrder[]): SymbolDayStats[] {
+  const map = new Map<string, { won: number; lost: number }>()
+  for (const order of orders) {
+    const profit = Number(order.profit)
+    if (!Number.isFinite(profit) || profit === 0) continue
+    const symbol = (order.symbol || 'UNKNOWN').trim().toUpperCase() || 'UNKNOWN'
+    const row = map.get(symbol) || { won: 0, lost: 0 }
+    if (profit > 0) row.won += 1
+    else row.lost += 1
+    map.set(symbol, row)
   }
-  return []
+  return [...map.entries()]
+    .map(([symbol, row]) => ({ symbol, won: row.won, lost: row.lost }))
+    .sort((a, b) => a.symbol.localeCompare(b.symbol))
 }
 
-async function loadDayWonLost(token: string): Promise<Pick<DayTradeStats, 'won' | 'lost'>> {
-  const from = johannesburgDayStart()
-  try {
-    const stats = await mt5Get<TradeStatsPayload>(
-      `/TradeStats?from=${encodeURIComponent(from)}`,
-      token,
-    )
-    const won = Number(stats.profitability?.wonTrades)
-    const lost = Number(stats.profitability?.lostTrades)
-    if (Number.isFinite(won) && Number.isFinite(lost)) {
-      return { won, lost }
-    }
-  } catch {
-    /* fall through to order history */
-  }
+/** Format e.g. “XAUUSD won 5 trades lost 1” */
+export function formatSymbolDayLine(row: SymbolDayStats) {
+  const wonLabel = row.won === 1 ? 'trade' : 'trades'
+  return `${row.symbol} won ${row.won} ${wonLabel} lost ${row.lost}`
+}
 
-  const { from: dayFrom, to } = johannesburgDayBounds()
+async function loadDayOrders(token: string): Promise<HistoryOrder[]> {
+  const { from, to } = johannesburgDayBounds()
   try {
     const history = await mt5Get<OrderHistoryPayload | HistoryOrder[]>(
-      `/OrderHistory?from=${encodeURIComponent(dayFrom)}&to=${encodeURIComponent(to)}&sort=1&ascending=true`,
+      `/OrderHistory?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}&sort=1&ascending=true`,
       token,
     )
-    return countWonLost(asOrderList(history))
+    return asOrderList(history)
   } catch {
-    const closed = await mt5Get<HistoryOrder[]>('/ClosedOrders', token)
-    return countWonLost(asOrderList(closed))
+    try {
+      return asOrderList(await mt5Get<HistoryOrder[]>('/ClosedOrders', token))
+    } catch {
+      return []
+    }
   }
+}
+
+export async function loadOpenedOrdersCount(token: string): Promise<number> {
+  const opened = await mt5Get<OpenedOrder[]>('/OpenedOrders', token)
+  return asOpenedList(opened).length
 }
 
 /** Live account summary for a connected MT5 session. */
@@ -141,18 +173,42 @@ export async function loadAccountSummary(session: BrokerSession): Promise<Accoun
   return mt5Get<AccountSummary>('/AccountSummary', session.token)
 }
 
-/** Live MT5 balance + today's closed trades when session has a Connect token. */
+/** Live MT5 balance, open positions, and today’s closed trades (Johannesburg day). */
 export async function loadPulseSnapshot(session: BrokerSession | null): Promise<PulseSnapshot> {
   if (!session?.token) return { connected: false }
 
   const dayKey = johannesburgDayKey()
-  const [summary, wonLost] = await Promise.all([
-    mt5Get<AccountSummary>('/AccountSummary', session.token),
-    loadDayWonLost(session.token),
+  const token = session.token
+
+  const [summary, dayOrders, opened] = await Promise.all([
+    mt5Get<AccountSummary>('/AccountSummary', token),
+    loadDayOrders(token),
+    mt5Get<OpenedOrder[]>('/OpenedOrders', token).catch(() => [] as OpenedOrder[]),
   ])
+
+  // Prefer history-derived totals so they match per-symbol breakdown.
+  // If history is empty, try TradeStats aggregates from Johannesburg midnight.
+  let wonLost = countWonLost(dayOrders)
+  let bySymbol = groupBySymbol(dayOrders)
+  if (wonLost.won === 0 && wonLost.lost === 0) {
+    try {
+      const from = johannesburgDayStart()
+      const stats = await mt5Get<{
+        profitability?: { wonTrades?: number; lostTrades?: number } | null
+      }>(`/TradeStats?from=${encodeURIComponent(from)}`, token)
+      const won = Number(stats.profitability?.wonTrades)
+      const lost = Number(stats.profitability?.lostTrades)
+      if (Number.isFinite(won) && Number.isFinite(lost) && (won > 0 || lost > 0)) {
+        wonLost = { won, lost }
+      }
+    } catch {
+      /* keep zeros */
+    }
+  }
 
   const amount = Number(summary.balance)
   const currency = (summary.currency || 'USD').trim() || 'USD'
+  const running = asOpenedList(opened).length
 
   return {
     connected: true,
@@ -162,6 +218,9 @@ export async function loadPulseSnapshot(session: BrokerSession | null): Promise<
       label: `MT5 · ${session.brokerName} #${session.login}`,
     },
     stats: { dayKey, won: wonLost.won, lost: wonLost.lost },
+    bySymbol,
+    running,
+    syncedAt: Date.now(),
   }
 }
 

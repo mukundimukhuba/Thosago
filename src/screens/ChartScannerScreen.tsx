@@ -101,6 +101,7 @@ export function ChartScannerScreen({
     const volume = lotForSymbol(nextSignal.symbol)
     const count = tradesForSymbol(nextSignal.symbol)
     const tickets: number[] = []
+    let resolvedSymbol = nextSignal.symbol
     for (let i = 0; i < count; i += 1) {
       const result = await orderSendMarket({
         token,
@@ -109,10 +110,13 @@ export function ChartScannerScreen({
         volume,
         comment: commentRef.current,
       })
+      if (result.symbol) resolvedSymbol = result.symbol
       if (result.ticket) tickets.push(result.ticket)
     }
     const ticketNote = tickets.length ? ` · #${tickets.join(', #')}` : ''
-    return `${nextSignal.side.toUpperCase()} ${nextSignal.symbol} ×${count} @ ${volume}${ticketNote}`
+    const symNote =
+      resolvedSymbol !== nextSignal.symbol ? ` → ${resolvedSymbol}` : ''
+    return `${nextSignal.side.toUpperCase()} ${nextSignal.symbol}${symNote} ×${count} @ ${volume}${ticketNote}`
   }
 
   function handleAfterScan(nextSignal: ScanSignal, auto: boolean, connected: boolean) {

@@ -8,7 +8,12 @@ import {
   type BrokerCompany,
   type BrokerSession,
 } from '../data/brokers'
-import { formatMoney, loadAccountSummary } from '../data/tradeStats'
+import {
+  formatMoney,
+  formatSymbolDayLine,
+  loadPulseSnapshot,
+  type LivePulseSnapshot,
+} from '../data/tradeStats'
 
 type MetaTraderScreenProps = {
   session: BrokerSession | null
@@ -36,41 +41,52 @@ export function MetaTraderScreen({
   const [password, setPassword] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  const [liveBalance, setLiveBalance] = useState<string | null>(null)
+  const [livePulse, setLivePulse] = useState<LivePulseSnapshot | null>(null)
   const [balanceError, setBalanceError] = useState<string | null>(null)
+  const [symbolsOpen, setSymbolsOpen] = useState(false)
 
   const servers = useMemo(() => selected?.servers ?? [], [selected])
 
   useEffect(() => {
     if (!session?.token) {
-      setLiveBalance(null)
+      setLivePulse(null)
       setBalanceError(null)
+      setSymbolsOpen(false)
       return
     }
     let cancelled = false
     const token = session.token
-    void (async () => {
+
+    const refresh = async () => {
       try {
         await checkMt5Connect(token)
       } catch {
-        /* still try summary */
+        /* still try snapshot */
       }
       if (cancelled) return
       try {
-        const summary = await loadAccountSummary(session)
+        const snap = await loadPulseSnapshot(session)
         if (cancelled) return
-        const amount = Number(summary.balance)
-        const currency = (summary.currency || 'USD').trim() || 'USD'
-        setLiveBalance(Number.isFinite(amount) ? formatMoney(amount, currency) : null)
-        setBalanceError(null)
+        if (snap.connected) {
+          setLivePulse(snap)
+          setBalanceError(null)
+        } else {
+          setLivePulse(null)
+        }
       } catch (err: unknown) {
         if (cancelled) return
-        setLiveBalance(null)
-        setBalanceError(err instanceof Error ? err.message : 'Could not load balance')
+        setBalanceError(err instanceof Error ? err.message : 'Could not load MT5 data')
       }
-    })()
+    }
+
+    void refresh()
+    const poll = window.setInterval(() => {
+      void refresh()
+    }, 5000)
+
     return () => {
       cancelled = true
+      window.clearInterval(poll)
     }
   }, [session])
 
@@ -201,10 +217,60 @@ export function MetaTraderScreen({
               <p>
                 {session.server} · #{session.login}
               </p>
-              {liveBalance && <p className="broker-session__balance">Balance {liveBalance}</p>}
+              {livePulse && (
+                <p className="broker-session__balance">
+                  Balance {formatMoney(livePulse.balance.amount, livePulse.balance.currency)}
+                </p>
+              )}
               {balanceError && <p className="broker-form__error">{balanceError}</p>}
             </div>
           </div>
+
+          {livePulse && livePulse.running > 0 && (
+            <div className="broker-session__running" role="status">
+              <span className="broker-session__running-dot" aria-hidden />
+              Running · {livePulse.running} open position
+              {livePulse.running === 1 ? '' : 's'}
+            </div>
+          )}
+
+          {livePulse && (
+            <div className="broker-session__day" aria-label="Today Africa/Johannesburg">
+              <p className="broker-session__day-kicker">Today · resets 00:00 Africa/Johannesburg</p>
+              <div className="broker-session__day-rows">
+                <button
+                  type="button"
+                  className="broker-session__stat is-won"
+                  onClick={() => setSymbolsOpen((v) => !v)}
+                  aria-expanded={symbolsOpen}
+                >
+                  <span>Won</span>
+                  <strong>{livePulse.stats.won}</strong>
+                </button>
+                <button
+                  type="button"
+                  className="broker-session__stat is-lost"
+                  onClick={() => setSymbolsOpen((v) => !v)}
+                  aria-expanded={symbolsOpen}
+                >
+                  <span>Lost</span>
+                  <strong>{livePulse.stats.lost}</strong>
+                </button>
+              </div>
+              {symbolsOpen && (
+                <ul className="broker-session__symbols">
+                  {livePulse.bySymbol.length === 0 ? (
+                    <li>No closed trades yet today.</li>
+                  ) : (
+                    livePulse.bySymbol.map((row) => (
+                      <li key={row.symbol}>{formatSymbolDayLine(row)}</li>
+                    ))
+                  )}
+                </ul>
+              )}
+            </div>
+          )}
+
           <button type="button" className="btn btn--ghost" onClick={() => void handleDisconnect()}>
             Disconnect
           </button>
