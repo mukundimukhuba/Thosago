@@ -1,6 +1,12 @@
 import { useEffect, useState } from 'react'
 import { AddRobotSheet } from '../components/AddRobotSheet'
-import { getEAById, type ClientSession, type PulseEA } from '../data/portalStore'
+import {
+  getEAById,
+  revokeLicenseKey,
+  saveSession,
+  type ClientSession,
+  type PulseEA,
+} from '../data/portalStore'
 import type { useRobots } from '../hooks/useRobots'
 
 type RobotsApi = ReturnType<typeof useRobots>
@@ -10,6 +16,7 @@ type EaHubScreenProps = {
   robotsApi: RobotsApi
   portalTarget?: HTMLElement | null
   onOpenQuotes: (symbol: string) => void
+  onRevoked: () => void
   botSignal?: string | null
   onDismissSignal?: () => void
 }
@@ -19,11 +26,13 @@ export function EaHubScreen({
   robotsApi,
   portalTarget,
   onOpenQuotes,
+  onRevoked,
   botSignal = null,
   onDismissSignal,
 }: EaHubScreenProps) {
   const { robots, start, stop, add } = robotsApi
   const [sheet, setSheet] = useState<'add' | 'host' | null>(null)
+  const [confirmRemove, setConfirmRemove] = useState(false)
   const [ea, setEa] = useState<PulseEA | null>(() => getEAById(session.eaId))
 
   useEffect(() => {
@@ -59,6 +68,13 @@ export function EaHubScreen({
     const symbol = active?.symbol ?? defaultSymbol
     if (active) robotsApi.quotes(active.id)
     onOpenQuotes(symbol)
+  }
+
+  function confirmRevoke() {
+    revokeLicenseKey({ licenseId: session.licenseId, licenseKey: session.licenseKey })
+    saveSession(null)
+    setConfirmRemove(false)
+    onRevoked()
   }
 
   return (
@@ -110,12 +126,24 @@ export function EaHubScreen({
               </span>
               <span className="mt-action__label">QUOTES</span>
             </button>
-            <div className="mt-action mt-action--compact mt-action--static" aria-hidden>
-              <span className="mt-action__icon">
-                <img src={hubImage} alt="" className="mt-action__ea-thumb" />
+            <button
+              type="button"
+              className="mt-action mt-action--compact"
+              onClick={() => setConfirmRemove(true)}
+            >
+              <span className="mt-action__icon" aria-hidden>
+                <svg viewBox="0 0 24 24" width="18" height="18" fill="none">
+                  <path
+                    d="M5 7h14M10 7V5h4v2m-6 0 1 12h6l1-12"
+                    stroke="currentColor"
+                    strokeWidth="2"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  />
+                </svg>
               </span>
-              <span className="mt-action__label">EA</span>
-            </div>
+              <span className="mt-action__label">REMOVE</span>
+            </button>
           </div>
         </div>
 
@@ -147,6 +175,25 @@ export function EaHubScreen({
         onSubmit={(name, symbol, hosted) => add(name || hubName, symbol || defaultSymbol, hosted)}
         portalTarget={portalTarget}
       />
+
+      {confirmRemove && (
+        <div className="signal-toast" role="alertdialog" aria-label="Revoke license key">
+          <div className="signal-toast__card glass-panel">
+            <p className="signal-toast__kicker">Remove activation</p>
+            <p className="signal-toast__msg">
+              The key will be revoked and will need new one from your mentor.
+            </p>
+            <div className="signal-toast__actions">
+              <button type="button" className="btn btn--ghost" onClick={() => setConfirmRemove(false)}>
+                Cancel
+              </button>
+              <button type="button" className="btn btn--primary" onClick={confirmRevoke}>
+                Confirm
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {botSignal && (
         <div className="signal-toast" role="alertdialog" aria-label="Bot signal">

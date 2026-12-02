@@ -1269,6 +1269,17 @@ img {
   color: var(--pulse-hot);
 }
 
+.signal-toast__actions {
+  display: flex;
+  gap: 10px;
+  margin-top: 4px;
+}
+
+.signal-toast__actions .btn {
+  flex: 1;
+  min-height: 44px;
+}
+
 .signal-toast__msg {
   margin: 0 0 16px;
   font-family: var(--font-display);

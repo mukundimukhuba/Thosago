@@ -141,6 +141,15 @@ export default function App() {
     window.location.hash = 'ea'
   }
 
+  function onLicenseRevoked() {
+    setClientSession(null)
+    setQuotesOpen(false)
+    setBotSignal(null)
+    setTab('home')
+    setRoute('signup')
+    window.location.hash = 'signup'
+  }
+
   function broadcastSignal(signal: string) {
     setBotSignal(signal)
     leavePortalRoute()
@@ -201,6 +210,7 @@ export default function App() {
               robotsApi={robotsApi}
               portalTarget={shellEl}
               onOpenQuotes={openQuotes}
+              onRevoked={onLicenseRevoked}
               botSignal={botSignal}
               onDismissSignal={() => setBotSignal(null)}
             />

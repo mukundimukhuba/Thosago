@@ -122,6 +122,19 @@ export function saveLicenses(keys: LicenseKey[]) {
   window.dispatchEvent(new CustomEvent('cyber-pulse-licenses-updated'))
 }
 
+/** Remove a generated license key by id and/or key code. */
+export function revokeLicenseKey(opts: { licenseId?: string; licenseKey?: string }) {
+  const id = opts.licenseId?.trim()
+  const keyNorm = opts.licenseKey?.trim().toUpperCase().replace(/\s+/g, '')
+  const next = loadLicenses().filter((lic) => {
+    if (id && lic.id === id) return false
+    if (keyNorm && lic.key.toUpperCase().replace(/\s+/g, '') === keyNorm) return false
+    return true
+  })
+  saveLicenses(next)
+  return next
+}
+
 export function createEAId() {
   return `ea-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`
 }
