@@ -1,12 +1,22 @@
 import { useCallback, useEffect, useState } from 'react'
 import { BottomNav, type TabId } from './components/BottomNav'
-import type { BrokerSession } from './data/brokers'
+import {
+  loadBrokerSession,
+  restoreBrokerSession,
+  saveBrokerSession,
+  type BrokerSession,
+} from './data/brokers'
 import {
   loadPortalAdmin,
   savePortalAdmin,
   type PortalAdminSession,
 } from './data/portalAuth'
-import { resolveValidSession, type ClientSession } from './data/portalStore'
+import {
+  getEAById,
+  findLicenseByKey,
+  resolveValidSession,
+  type ClientSession,
+} from './data/portalStore'
 import { useRobots } from './hooks/useRobots'
 import { ChartScannerScreen } from './screens/ChartScannerScreen'
 import { EaHubScreen } from './screens/EaHubScreen'
@@ -71,7 +81,9 @@ export default function App() {
       ? loadSelectedSymbols()
       : [{ symbol: 'XAUUSD', trades: 1, lotsize: 0.01 }],
   )
-  const [brokerSession, setBrokerSession] = useState<BrokerSession | null>(null)
+  const [brokerSession, setBrokerSession] = useState<BrokerSession | null>(() =>
+    typeof window !== 'undefined' ? loadBrokerSession() : null,
+  )
   const [accentId, setAccentId] = useState<AccentId>('crimson')
   const [clientSession, setClientSession] = useState<ClientSession | null>(() =>
     typeof window !== 'undefined' ? resolveValidSession() : null,
@@ -86,6 +98,14 @@ export default function App() {
   const [botSignal, setBotSignal] = useState<string | null>(null)
   const robotsApi = useRobots()
 
+  const licenseEaName = (() => {
+    if (!clientSession) return 'Cyber Pulse'
+    const ea = getEAById(clientSession.eaId)
+    if (ea?.name?.trim()) return ea.name.trim()
+    const lic = findLicenseByKey(clientSession.licenseKey)
+    return lic?.eaName?.trim() || 'Cyber Pulse'
+  })()
+
   const shellRef = useCallback((node: HTMLDivElement | null) => {
     setShellEl(node)
   }, [])
@@ -93,6 +113,22 @@ export default function App() {
   useEffect(() => {
     applyAccent(accentById(accentId))
   }, [accentId])
+
+  // Persist MT5 across refresh/exit; re-validate token once on boot
+  useEffect(() => {
+    saveBrokerSession(brokerSession)
+  }, [brokerSession])
+
+  useEffect(() => {
+    let cancelled = false
+    void restoreBrokerSession().then((session) => {
+      if (cancelled) return
+      setBrokerSession(session)
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [])
 
   useEffect(() => {
     function syncFromHash() {
@@ -279,7 +315,9 @@ export default function App() {
         <main className="app-main app-main--scanner">
           <ChartScannerScreen
             onBack={closeScanner}
-            mt5Connected={Boolean(brokerSession)}
+            brokerSession={brokerSession}
+            selectedSymbols={selectedSymbols}
+            eaName={licenseEaName}
             onGoConnectBroker={() => {
               setRoute('ea')
               setHash('ea')
@@ -303,7 +341,11 @@ export default function App() {
               onChangeSelected={setSelectedAndPersist}
               onBack={closeQuotes}
               onDone={closeQuotes}
-              brokerConnected={Boolean(brokerSession)}
+              brokerSession={brokerSession}
+              onConnectMt5={() => {
+                setQuotesOpen(false)
+                setTab('metatrader')
+              }}
             />
           ) : clientSession ? (
             <EaHubScreen
@@ -314,6 +356,7 @@ export default function App() {
               onRevoked={onLicenseRevoked}
               onOpenScanner={openScanner}
               brokerSession={brokerSession}
+              onConnectMt5={() => setTab('metatrader')}
               botSignal={botSignal}
               onDismissSignal={() => setBotSignal(null)}
             />
@@ -325,8 +368,15 @@ export default function App() {
         >
           <MetaTraderScreen
             session={brokerSession}
-            onConnect={setBrokerSession}
-            onDisconnect={() => setBrokerSession(null)}
+            eaName={licenseEaName}
+            onConnect={(session) => {
+              saveBrokerSession(session)
+              setBrokerSession(session)
+            }}
+            onDisconnect={() => {
+              saveBrokerSession(null)
+              setBrokerSession(null)
+            }}
           />
         </div>
         <div

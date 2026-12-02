@@ -37,6 +37,31 @@ function writeJson(key: string, value: unknown) {
   localStorage.setItem(key, JSON.stringify(value))
 }
 
+/**
+ * Refuse accidental empty overwrites of durable portal data.
+ * Explicit deletes must pass `{ allowEmpty: true }`.
+ */
+function guardNonEmptyWrite<T>(
+  key: string,
+  next: T[],
+  allowEmpty: boolean | undefined,
+  label: string,
+): boolean {
+  if (next.length > 0 || allowEmpty) return true
+  try {
+    const raw = localStorage.getItem(key)
+    if (!raw) return true
+    const existing = JSON.parse(raw) as unknown
+    if (Array.isArray(existing) && existing.length > 0) {
+      console.warn(`[cyber-pulse] Refusing to wipe ${label} — pass allowEmpty for explicit delete`)
+      return false
+    }
+  } catch {
+    return true
+  }
+  return true
+}
+
 function normEmail(email: string) {
   return email.trim().toLowerCase()
 }
@@ -59,7 +84,8 @@ export function loadEAsForMentor(mentorEmail: string, isSuper: boolean): PulseEA
   return all.filter((ea) => ea.ownerEmail && normEmail(ea.ownerEmail) === normEmail(mentorEmail))
 }
 
-export function saveEAs(eas: PulseEA[]) {
+export function saveEAs(eas: PulseEA[], opts?: { allowEmpty?: boolean }) {
+  if (!guardNonEmptyWrite(EA_KEY, eas, opts?.allowEmpty, 'EAs')) return
   writeJson(EA_KEY, eas)
   window.dispatchEvent(new CustomEvent('cyber-pulse-eas-updated'))
 }
@@ -143,7 +169,8 @@ export function loadLicensesForMentor(mentorEmail: string, isSuper: boolean): Li
   )
 }
 
-export function saveLicenses(keys: LicenseKey[]) {
+export function saveLicenses(keys: LicenseKey[], opts?: { allowEmpty?: boolean }) {
+  if (!guardNonEmptyWrite(LIC_KEY, keys, opts?.allowEmpty, 'licenses')) return
   writeJson(LIC_KEY, keys)
   window.dispatchEvent(new CustomEvent('cyber-pulse-licenses-updated'))
 }
@@ -157,7 +184,8 @@ export function revokeLicenseKey(opts: { licenseId?: string; licenseKey?: string
     if (keyNorm && lic.key.toUpperCase().replace(/\s+/g, '') === keyNorm) return false
     return true
   })
-  saveLicenses(next)
+  // Explicit revoke may empty the store
+  saveLicenses(next, { allowEmpty: true })
   return next
 }
 
@@ -204,7 +232,11 @@ export function loadClientSubscriptions(): ClientSubscription[] {
   }))
 }
 
-export function saveClientSubscriptions(list: ClientSubscription[]) {
+export function saveClientSubscriptions(
+  list: ClientSubscription[],
+  opts?: { allowEmpty?: boolean },
+) {
+  if (!guardNonEmptyWrite(CLIENT_SUB_KEY, list, opts?.allowEmpty, 'subscriptions')) return
   writeJson(CLIENT_SUB_KEY, list)
   window.dispatchEvent(new CustomEvent('cyber-pulse-subs-updated'))
 }

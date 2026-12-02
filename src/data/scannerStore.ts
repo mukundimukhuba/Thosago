@@ -225,10 +225,10 @@ export type AnalyzeChartInput = {
 }
 
 /**
- * Mock chart AI: symbol from user pick → filename → OCR text → gold image heuristic → XAUUSD.
- * Never randomizes an unrelated pair. Side/reason stay mock-varied for the locked symbol.
+ * Chart signal helper: symbol from user pick → filename → OCR text → gold image heuristic → XAUUSD.
+ * Never randomizes an unrelated pair. Side/reason vary stably for the locked symbol.
  */
-export async function mockAnalyzeChart(input: AnalyzeChartInput | string): Promise<ScanSignal> {
+export async function analyzeChart(input: AnalyzeChartInput | string): Promise<ScanSignal> {
   const opts: AnalyzeChartInput =
     typeof input === 'string' ? { dataUrl: input } : input
 
