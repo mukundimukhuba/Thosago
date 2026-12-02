@@ -82,6 +82,9 @@ export function PortalScreen({ onExit, onBroadcastSignal }: PortalScreenProps) {
     Math.round((licenses.length / LICENCE_MAX) * 100),
   )
 
+  const firstCreatedEa = [...eas].sort((a, b) => a.createdAt - b.createdAt)[0]
+  const portalAvatarSrc = firstCreatedEa?.imageDataUrl || '/images/hero.jpg'
+
   const titles: Record<string, string> = {
     dashboard: 'Portal',
     generate: 'Generate Key',
@@ -103,7 +106,7 @@ export function PortalScreen({ onExit, onBroadcastSignal }: PortalScreenProps) {
         </div>
         <div className="portal-top__actions">
           <div className="portal-avatar" aria-hidden>
-            <img src="/images/hero.jpg" alt="" />
+            <img src={portalAvatarSrc} alt="" />
           </div>
           <button
             type="button"
