@@ -1,13 +1,50 @@
 import react from '@vitejs/plugin-react'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { defineConfig, type Plugin } from 'vite'
-import { resolveBrokerLogo } from './lib/brokerLogo.ts'
 
 const BROKER_BASE = (process.env.BROKER_API_URL || 'http://142.93.68.250').replace(/\/$/, '')
 
+/** Dev-only logo helper (mirrors api/mt5 broker-logo behavior). */
+async function resolveBrokerLogoDev(input: {
+  company?: string
+  domain?: string
+  asset?: string
+}): Promise<{ body: Buffer; contentType: string; source: string } | null> {
+  const asset = (input.asset || '').trim()
+  if (asset) {
+    try {
+      const r = await fetch(asset, { headers: { Accept: 'image/*' }, redirect: 'follow' })
+      if (r.ok) {
+        const ctype = r.headers.get('content-type') || 'image/png'
+        const body = Buffer.from(await r.arrayBuffer())
+        if (body.length >= 64) return { body, contentType: ctype, source: 'brand-asset' }
+      }
+    } catch {
+      /* continue */
+    }
+  }
+  const domain = (input.domain || '').trim().toLowerCase().replace(/^www\./, '')
+  if (domain) {
+    const root = `https://www.${domain}`
+    for (const path of ['/assets/images/ui/brand/favicon.png', '/favicon.png', '/apple-touch-icon.png']) {
+      try {
+        const r = await fetch(`${root}${path}`, { headers: { Accept: 'image/*' }, redirect: 'follow' })
+        if (!r.ok) continue
+        const ctype = r.headers.get('content-type') || ''
+        if (!ctype.startsWith('image/')) continue
+        const body = Buffer.from(await r.arrayBuffer())
+        if (body.length >= 64) return { body, contentType: ctype, source: 'site-path' }
+      } catch {
+        /* next */
+      }
+    }
+  }
+  return null
+}
+
 async function serveBrokerLogo(req: IncomingMessage, res: ServerResponse) {
   const url = new URL(req.url || '/', 'http://localhost')
-  const logo = await resolveBrokerLogo({
+  const logo = await resolveBrokerLogoDev({
     company: url.searchParams.get('company') || undefined,
     domain: url.searchParams.get('domain') || undefined,
     asset: url.searchParams.get('asset') || undefined,
