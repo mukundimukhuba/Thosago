@@ -1,0 +1,5 @@
+{
+  "rewrites": [
+    { "source": "/api/mt5/(.*)", "destination": "/api/mt5/[...path]" }
+  ]
+}
