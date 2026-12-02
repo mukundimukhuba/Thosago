@@ -1,6 +1,11 @@
 import { useCallback, useEffect, useState } from 'react'
 import { BottomNav, type TabId } from './components/BottomNav'
-import type { BrokerSession } from './data/brokers'
+import {
+  loadBrokerSession,
+  restoreBrokerSession,
+  saveBrokerSession,
+  type BrokerSession,
+} from './data/brokers'
 import {
   loadPortalAdmin,
   savePortalAdmin,
@@ -76,7 +81,9 @@ export default function App() {
       ? loadSelectedSymbols()
       : [{ symbol: 'XAUUSD', trades: 1, lotsize: 0.01 }],
   )
-  const [brokerSession, setBrokerSession] = useState<BrokerSession | null>(null)
+  const [brokerSession, setBrokerSession] = useState<BrokerSession | null>(() =>
+    typeof window !== 'undefined' ? loadBrokerSession() : null,
+  )
   const [accentId, setAccentId] = useState<AccentId>('crimson')
   const [clientSession, setClientSession] = useState<ClientSession | null>(() =>
     typeof window !== 'undefined' ? resolveValidSession() : null,
@@ -106,6 +113,22 @@ export default function App() {
   useEffect(() => {
     applyAccent(accentById(accentId))
   }, [accentId])
+
+  // Persist MT5 across refresh/exit; re-validate token once on boot
+  useEffect(() => {
+    saveBrokerSession(brokerSession)
+  }, [brokerSession])
+
+  useEffect(() => {
+    let cancelled = false
+    void restoreBrokerSession().then((session) => {
+      if (cancelled) return
+      setBrokerSession(session)
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [])
 
   useEffect(() => {
     function syncFromHash() {
@@ -346,8 +369,14 @@ export default function App() {
           <MetaTraderScreen
             session={brokerSession}
             eaName={licenseEaName}
-            onConnect={setBrokerSession}
-            onDisconnect={() => setBrokerSession(null)}
+            onConnect={(session) => {
+              saveBrokerSession(session)
+              setBrokerSession(session)
+            }}
+            onDisconnect={() => {
+              saveBrokerSession(null)
+              setBrokerSession(null)
+            }}
           />
         </div>
         <div

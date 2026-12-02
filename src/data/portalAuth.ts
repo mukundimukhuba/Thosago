@@ -156,8 +156,27 @@ export function loadPortalSignups(): PortalSignupRequest[] {
   return readJson<PortalSignupRequest[]>(SIGNUPS_KEY, []).map(normalizeSignup)
 }
 
-export function savePortalSignups(list: PortalSignupRequest[]) {
-  writeJson(SIGNUPS_KEY, list.map(normalizeSignup))
+export function savePortalSignups(
+  list: PortalSignupRequest[],
+  opts?: { allowEmpty?: boolean },
+) {
+  const next = list.map(normalizeSignup)
+  // Never auto-wipe mentor/signup records — only explicit allowEmpty
+  if (next.length === 0 && !opts?.allowEmpty) {
+    try {
+      const raw = localStorage.getItem(SIGNUPS_KEY)
+      if (raw) {
+        const existing = JSON.parse(raw) as unknown
+        if (Array.isArray(existing) && existing.length > 0) {
+          console.warn('[cyber-pulse] Refusing to wipe mentors/signups — pass allowEmpty for explicit delete')
+          return
+        }
+      }
+    } catch {
+      /* continue */
+    }
+  }
+  writeJson(SIGNUPS_KEY, next)
   window.dispatchEvent(new CustomEvent('cyber-pulse-mentors-updated'))
 }
 

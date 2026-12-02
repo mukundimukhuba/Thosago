@@ -57,6 +57,56 @@ export type BrokerSession = {
   logoUrl?: string | null
 }
 
+const MT5_SESSION_KEY = 'cyber-pulse-mt5-session-v1'
+
+export function loadBrokerSession(): BrokerSession | null {
+  try {
+    const raw = localStorage.getItem(MT5_SESSION_KEY)
+    if (!raw) return null
+    const parsed = JSON.parse(raw) as BrokerSession
+    if (!parsed || typeof parsed !== 'object') return null
+    if (!parsed.server || !parsed.login) return null
+    return parsed
+  } catch {
+    return null
+  }
+}
+
+export function saveBrokerSession(session: BrokerSession | null) {
+  try {
+    if (!session) {
+      localStorage.removeItem(MT5_SESSION_KEY)
+      return
+    }
+    localStorage.setItem(MT5_SESSION_KEY, JSON.stringify(session))
+  } catch {
+    /* quota / private mode */
+  }
+}
+
+/** Restore persisted MT5 session; drops it only if the token is dead. */
+export async function restoreBrokerSession(): Promise<BrokerSession | null> {
+  const session = loadBrokerSession()
+  if (!session) return null
+  const token = session.token?.trim()
+  if (!token) {
+    saveBrokerSession(null)
+    return null
+  }
+  try {
+    await checkMt5Connect(token)
+    return session
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err)
+    // Only drop on definitive auth loss — keep across transient network blips
+    if (/INVALID_TOKEN|not found|unauthorized|401|403/i.test(msg)) {
+      saveBrokerSession(null)
+      return null
+    }
+    return session
+  }
+}
+
 type ApiCompany = {
   companyName?: string | null
   logo?: string | null

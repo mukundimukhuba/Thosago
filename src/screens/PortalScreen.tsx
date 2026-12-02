@@ -105,12 +105,11 @@ export function PortalScreen({ admin, onExit, onBroadcastSignal }: PortalScreenP
   }, [isSuper, activeItem])
 
   function updateEAs(nextScoped: PulseEA[]) {
-    const others = loadEAs().filter((ea) => {
-      if (isSuper) {
-        return ea.ownerEmail && ea.ownerEmail.toLowerCase() !== admin.email.toLowerCase()
-      }
-      return !ea.ownerEmail || ea.ownerEmail.toLowerCase() !== admin.email.toLowerCase()
-    })
+    // Replace only this mentor's currently editable scope by id — never drop
+    // other mentors' EAs or legacy unscoped rows (previous filter wiped those).
+    const all = loadEAs()
+    const scopedIds = new Set(loadEAsForMentor(admin.email, isSuper).map((ea) => ea.id))
+    const others = all.filter((ea) => !scopedIds.has(ea.id))
     const tagged = nextScoped.map((ea) => ({
       ...ea,
       ownerEmail: ea.ownerEmail || admin.email,
