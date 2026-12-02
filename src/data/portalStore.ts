@@ -98,6 +98,32 @@ export function saveSession(session: ClientSession | null) {
   writeJson(SESSION_KEY, session)
 }
 
+/**
+ * Session is valid only while the license key still exists in the store
+ * (revoked / missing key → treat as logged out).
+ */
+export function resolveValidSession(): ClientSession | null {
+  const session = loadSession()
+  if (!session?.licenseKey) {
+    if (session) saveSession(null)
+    return null
+  }
+  const lic = findLicenseByKey(session.licenseKey)
+  if (!lic) {
+    saveSession(null)
+    return null
+  }
+  if (session.licenseId && lic.id !== session.licenseId) {
+    saveSession(null)
+    return null
+  }
+  return {
+    ...session,
+    licenseId: lic.id,
+    eaId: lic.eaId || session.eaId,
+  }
+}
+
 export function loadLicenses(): LicenseKey[] {
   return readJson<LicenseKey[]>(LIC_KEY, [])
 }
