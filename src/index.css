@@ -2987,6 +2987,7 @@ img {
   display: grid;
   place-items: center;
   flex-shrink: 0;
+  overflow: hidden;
   font-family: var(--font-display);
   font-weight: 700;
   font-size: 16px;
@@ -3000,6 +3001,20 @@ img {
   width: 56px;
   height: 56px;
   font-size: 22px;
+}
+
+.broker-logo--img {
+  background: #fff;
+  box-shadow: none;
+  padding: 0;
+}
+
+.broker-logo--img img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  display: block;
+  background: #fff;
 }
 
 .broker-back {

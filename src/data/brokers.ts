@@ -1,3 +1,5 @@
+import { brokerLogoUrl } from './brokerLogos'
+
 export type BrokerServer = {
   name: string
   access: string[]
@@ -7,6 +9,8 @@ export type BrokerCompany = {
   id: string
   companyName: string
   logoLetter: string
+  /** Same-origin or absolute logo URL from broker API / resolver */
+  logoUrl?: string | null
   servers: BrokerServer[]
 }
 
@@ -49,10 +53,15 @@ export type BrokerSession = {
   /** Token from MT5 REST Connect/ConnectEx when available */
   token?: string | null
   logoLetter?: string
+  logoUrl?: string | null
 }
 
 type ApiCompany = {
   companyName?: string | null
+  logo?: string | null
+  logoUrl?: string | null
+  image?: string | null
+  icon?: string | null
   results?: Array<{ name?: string | null; access?: string[] | null }> | null
 }
 
@@ -74,6 +83,10 @@ export function brokerApiBase() {
   return '/api/mt5'
 }
 
+function apiLogoField(row: ApiCompany) {
+  return row.logoUrl || row.logo || row.image || row.icon || null
+}
+
 function mapCompanies(raw: ApiCompany[]): BrokerCompany[] {
   return raw
     .map((row) => {
@@ -86,12 +99,14 @@ function mapCompanies(raw: ApiCompany[]): BrokerCompany[] {
         }))
         .filter((r) => r.name)
       if (servers.length === 0) return null
-      return {
+      const mapped: BrokerCompany = {
         id: slugId(companyName),
         companyName,
         logoLetter: letterFromName(companyName),
+        logoUrl: brokerLogoUrl(companyName, apiLogoField(row)),
         servers,
-      } satisfies BrokerCompany
+      }
+      return mapped
     })
     .filter((row): row is BrokerCompany => Boolean(row))
 }
@@ -125,6 +140,7 @@ export async function searchBrokers(query: string): Promise<BrokerCompany[]> {
       id: b.id,
       companyName: b.name,
       logoLetter: letterFromName(b.name),
+      logoUrl: brokerLogoUrl(b.name),
       servers: b.servers.map((name) => ({ name, access: [] })),
     }))
   }

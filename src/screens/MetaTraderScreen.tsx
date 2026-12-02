@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react'
+import { BrokerLogo } from '../components/BrokerLogo'
 import {
   checkMt5Connect,
   connectMt5,
@@ -160,6 +161,7 @@ export function MetaTraderScreen({
         connectedAt: Date.now(),
         token: result.token,
         logoLetter: selected.logoLetter,
+        logoUrl: selected.logoUrl,
       })
       setPassword('')
       setStep('search')
@@ -190,9 +192,10 @@ export function MetaTraderScreen({
       {session ? (
         <section className="broker-session glass" aria-label="Connected account">
           <div className="broker-session__top">
-            <span className="broker-logo" aria-hidden>
-              {session.logoLetter || session.brokerName[0]}
-            </span>
+            <BrokerLogo
+              letter={session.logoLetter || session.brokerName[0] || '?'}
+              logoUrl={session.logoUrl}
+            />
             <div>
               <strong>{session.brokerName}</strong>
               <p>
@@ -228,9 +231,7 @@ export function MetaTraderScreen({
             {results.map((broker) => (
               <li key={broker.id}>
                 <button type="button" className="broker-result glass" onClick={() => pickBroker(broker)}>
-                  <span className="broker-logo" aria-hidden>
-                    {broker.logoLetter}
-                  </span>
+                  <BrokerLogo letter={broker.logoLetter} logoUrl={broker.logoUrl} />
                   <span className="broker-result__meta">
                     <strong>{broker.companyName}</strong>
                     <em>
@@ -252,9 +253,7 @@ export function MetaTraderScreen({
           </button>
 
           <div className="broker-picked">
-            <span className="broker-logo broker-logo--lg" aria-hidden>
-              {selected?.logoLetter}
-            </span>
+            <BrokerLogo letter={selected?.logoLetter || '?'} logoUrl={selected?.logoUrl} large />
             <div>
               <p className="broker-picked__kicker">Selected broker</p>
               <h2>{selected?.companyName}</h2>
