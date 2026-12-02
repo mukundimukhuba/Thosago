@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { orderSendMarket, type BrokerSession } from '../data/brokers'
+import { eaTradeComment, orderSendMarket, type BrokerSession } from '../data/brokers'
 import { ALLOWED_SYMBOLS, type SelectedSymbolConfig } from '../data/quotes'
 import {
   addScannerHistory,
@@ -17,6 +17,7 @@ type ChartScannerScreenProps = {
   onBack: () => void
   brokerSession: BrokerSession | null
   selectedSymbols: SelectedSymbolConfig[]
+  eaName: string
   onGoConnectBroker?: () => void
 }
 
@@ -47,9 +48,11 @@ export function ChartScannerScreen({
   onBack,
   brokerSession,
   selectedSymbols,
+  eaName,
   onGoConnectBroker,
 }: ChartScannerScreenProps) {
   const mt5Connected = Boolean(brokerSession?.token)
+  const tradeComment = eaTradeComment(eaName)
   const [status, setStatus] = useState<RadarStatus>('initialising')
   const [chartPreview, setChartPreview] = useState<string | null>(null)
   const [autoOpen, setAutoOpen] = useState(() => loadAutoOpenTrades())
@@ -68,6 +71,8 @@ export function ChartScannerScreen({
   selectedRef.current = selectedSymbols
   const sessionRef = useRef(brokerSession)
   sessionRef.current = brokerSession
+  const commentRef = useRef(tradeComment)
+  commentRef.current = tradeComment
 
   useEffect(() => {
     const t = window.setTimeout(() => setStatus('idle'), 1600)
@@ -102,7 +107,7 @@ export function ChartScannerScreen({
         symbol: nextSignal.symbol,
         side: nextSignal.side,
         volume,
-        comment: `CyberPulse scan ${i + 1}/${count}`,
+        comment: commentRef.current,
       })
       if (result.ticket) tickets.push(result.ticket)
     }
@@ -162,7 +167,9 @@ export function ChartScannerScreen({
         setHistory(next)
         setScanCount(loadScanCount())
         setStatus('ready')
-        handleAfterScan(nextSignal, loadAutoOpenTrades(), mt5Connected)
+        // Re-read live session so Auto Open still OrderSends if connect landed during scan
+        const connectedNow = Boolean(sessionRef.current?.token)
+        handleAfterScan(nextSignal, loadAutoOpenTrades(), connectedNow)
       })()
     }, 900)
   }

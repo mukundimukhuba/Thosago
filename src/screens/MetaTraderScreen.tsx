@@ -11,13 +11,19 @@ import { formatMoney, loadAccountSummary } from '../data/tradeStats'
 
 type MetaTraderScreenProps = {
   session: BrokerSession | null
+  eaName?: string
   onConnect: (session: BrokerSession) => void
   onDisconnect: () => void
 }
 
 type Step = 'search' | 'connect'
 
-export function MetaTraderScreen({ session, onConnect, onDisconnect }: MetaTraderScreenProps) {
+export function MetaTraderScreen({
+  session,
+  eaName = 'Cyber Pulse',
+  onConnect,
+  onDisconnect,
+}: MetaTraderScreenProps) {
   const [step, setStep] = useState<Step>('search')
   const [query, setQuery] = useState('')
   const [results, setResults] = useState<BrokerCompany[]>([])
@@ -173,7 +179,7 @@ export function MetaTraderScreen({ session, onConnect, onDisconnect }: MetaTrade
         <h1>{session ? 'Connected' : step === 'search' ? 'Search Brokers' : 'Connect'}</h1>
         <p>
           {session
-            ? 'Your MT5 account is linked to Cyber Pulse robots.'
+            ? `Your MT5 account is linked to ${eaName}.`
             : step === 'search'
               ? 'Search the live broker directory, then connect with that broker’s servers.'
               : 'Servers for this broker only. Enter your MT5 login and password.'}

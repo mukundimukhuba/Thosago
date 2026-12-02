@@ -207,6 +207,12 @@ async function mt5Json<T>(pathAndQuery: string, token: string): Promise<T> {
   return data as T
 }
 
+/** MT5 order comment: `{eaname}~cyberpulse` e.g. unlimitedbull~cyberpulse */
+export function eaTradeComment(eaName: string) {
+  const slug = eaName.toLowerCase().replace(/[^a-z0-9]/g, '')
+  return `${slug || 'ea'}~cyberpulse`
+}
+
 /** Buy=0, Sell=1 per MT5 REST OrderSendSafe. */
 export type OrderSide = 'Buy' | 'Sell'
 
