@@ -1,9 +1,14 @@
+import { useRef } from 'react'
+
 export type TabId = 'metatrader' | 'home' | 'settings'
 
 type BottomNavProps = {
   active: TabId
   onChange: (tab: TabId) => void
+  onOpenPortal: () => void
 }
+
+const TRIPLE_WINDOW_MS = 420
 
 function IconChart() {
   return (
@@ -49,7 +54,29 @@ function IconGear() {
   )
 }
 
-export function BottomNav({ active, onChange }: BottomNavProps) {
+export function BottomNav({ active, onChange, onOpenPortal }: BottomNavProps) {
+  const tapsRef = useRef(0)
+  const timerRef = useRef<number | null>(null)
+
+  function handleSettingsClick() {
+    tapsRef.current += 1
+    if (timerRef.current) window.clearTimeout(timerRef.current)
+
+    if (tapsRef.current >= 3) {
+      tapsRef.current = 0
+      onOpenPortal()
+      return
+    }
+
+    timerRef.current = window.setTimeout(() => {
+      if (tapsRef.current === 1 || tapsRef.current === 2) {
+        onChange('settings')
+      }
+      tapsRef.current = 0
+      timerRef.current = null
+    }, TRIPLE_WINDOW_MS)
+  }
+
   return (
     <nav className="bottom-nav" aria-label="Primary">
       <button
@@ -79,8 +106,9 @@ export function BottomNav({ active, onChange }: BottomNavProps) {
       <button
         type="button"
         className={`bottom-nav__item${active === 'settings' ? ' is-active' : ''}`}
-        onClick={() => onChange('settings')}
+        onClick={handleSettingsClick}
         aria-current={active === 'settings' ? 'page' : undefined}
+        title="Tap once for Settings · triple-tap for Portal"
       >
         <span className="bottom-nav__icon">
           <IconGear />
