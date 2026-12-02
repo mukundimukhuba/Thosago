@@ -1,11 +1,8 @@
 /**
  * AI trade strategy layer.
  *
- * Today: local chart heuristic (scannerStore.analyzeChart).
- * Later: set VITE_OPENAI_STRATEGY_URL (or server proxy) to an OpenAI-backed
- * endpoint that returns { symbol, side, reason, confidence? }.
- *
- * Never invent secrets client-side — the OpenAI key belongs on the server.
+ * Calls same-origin POST /api/strategy/chart (server holds open_Ai_key / OPENAI_API_KEY).
+ * Falls back to local chart heuristic when the API is unavailable or keyless.
  */
 import { analyzeChart, type AnalyzeChartInput, type ScanSignal, type TradeSide } from './scannerStore'
 import { buildTpLadder, type TpLadder } from './tradePlan'
@@ -28,32 +25,23 @@ type OpenAiStrategyResponse = {
   reason?: string
   confidence?: number
   model?: string
+  source?: string
 }
 
-function strategyEndpoint(): string | null {
-  const raw = (import.meta.env.VITE_OPENAI_STRATEGY_URL as string | undefined)?.trim()
-  return raw || null
-}
-
-async function callOpenAiStrategyStub(
+async function callServerOpenAiStrategy(
   input: AnalyzeChartInput,
 ): Promise<StrategyDecision | null> {
-  const url = strategyEndpoint()
-  if (!url) return null
-
   try {
-    const res = await fetch(url, {
+    const res = await fetch('/api/strategy/chart', {
       method: 'POST',
       headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
       body: JSON.stringify({
-        // Image may be large — endpoint should accept data URL or skip when too big
         chartDataUrl: input.dataUrl?.startsWith('data:')
-          ? input.dataUrl.slice(0, 200_000)
+          ? input.dataUrl.slice(0, 900_000)
           : input.dataUrl,
         fileName: input.fileName ?? null,
         preferredSymbol: input.preferredSymbol ?? null,
         ocrText: input.ocrText ?? null,
-        // Contract for the future OpenAI worker
         promptVersion: 1,
         provider: 'openai',
       }),
@@ -78,9 +66,9 @@ async function callOpenAiStrategyStub(
   }
 }
 
-/** Resolve Buy/Sell + reason. Prefers OpenAI endpoint when configured; else heuristic. */
+/** Resolve Buy/Sell + reason. Prefers server OpenAI route; else heuristic. */
 export async function decideTradeStrategy(input: AnalyzeChartInput): Promise<StrategyDecision> {
-  const fromAi = await callOpenAiStrategyStub(input)
+  const fromAi = await callServerOpenAiStrategy(input)
   if (fromAi) return fromAi
 
   const signal = await analyzeChart(input)

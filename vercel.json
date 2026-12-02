@@ -3,6 +3,10 @@
     "api/mt5/[...path].ts": {
       "memory": 1024,
       "maxDuration": 30
+    },
+    "api/strategy/chart.ts": {
+      "memory": 1024,
+      "maxDuration": 30
     }
   }
 }

@@ -1,6 +1,7 @@
 import react from '@vitejs/plugin-react'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { defineConfig, type Plugin } from 'vite'
+import { analyzeChartWithOpenAI } from './lib/openaiStrategy.ts'
 
 const BROKER_BASE = (process.env.BROKER_API_URL || 'http://142.93.68.250').replace(/\/$/, '')
 
@@ -80,8 +81,94 @@ function brokerLogoPlugin(): Plugin {
   }
 }
 
+function readRequestBody(req: IncomingMessage): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const chunks: Buffer[] = []
+    req.on('data', (c) => chunks.push(Buffer.isBuffer(c) ? c : Buffer.from(c)))
+    req.on('end', () => resolve(Buffer.concat(chunks).toString('utf8')))
+    req.on('error', reject)
+  })
+}
+
+async function serveStrategyChart(req: IncomingMessage, res: ServerResponse) {
+  const method = (req.method || 'GET').toUpperCase()
+  if (method === 'OPTIONS') {
+    res.statusCode = 204
+    res.setHeader('Access-Control-Allow-Origin', '*')
+    res.setHeader('Access-Control-Allow-Methods', 'GET,POST,OPTIONS')
+    res.setHeader('Access-Control-Allow-Headers', 'Content-Type')
+    res.end()
+    return
+  }
+  if (method === 'GET') {
+    const { openAiKeyConfigured } = await import('./lib/openaiStrategy.ts')
+    res.statusCode = 200
+    res.setHeader('Content-Type', 'application/json')
+    res.setHeader('Cache-Control', 'no-store')
+    res.end(
+      JSON.stringify({
+        configured: openAiKeyConfigured(),
+        provider: 'openai',
+        model: (process.env.OPENAI_STRATEGY_MODEL || 'gpt-4o-mini').trim() || 'gpt-4o-mini',
+      }),
+    )
+    return
+  }
+  if (method !== 'POST') {
+    res.statusCode = 405
+    res.setHeader('Content-Type', 'application/json')
+    res.end(JSON.stringify({ message: 'Method not allowed', code: 'METHOD' }))
+    return
+  }
+  try {
+    const raw = await readRequestBody(req)
+    const body = raw ? (JSON.parse(raw) as Record<string, unknown>) : {}
+    const signal = await analyzeChartWithOpenAI({
+      chartDataUrl: typeof body.chartDataUrl === 'string' ? body.chartDataUrl : null,
+      fileName: typeof body.fileName === 'string' ? body.fileName : null,
+      preferredSymbol: typeof body.preferredSymbol === 'string' ? body.preferredSymbol : null,
+      ocrText: typeof body.ocrText === 'string' ? body.ocrText : null,
+    })
+    res.statusCode = 200
+    res.setHeader('Content-Type', 'application/json')
+    res.setHeader('Cache-Control', 'no-store')
+    res.end(JSON.stringify({ ...signal, source: 'openai', provider: 'openai' }))
+  } catch (err) {
+    const e = err as Error & { code?: string; status?: number; detail?: string }
+    res.statusCode = e.status || 502
+    res.setHeader('Content-Type', 'application/json')
+    res.end(
+      JSON.stringify({
+        message: e.message || 'Strategy failed',
+        code: e.code || 'STRATEGY_ERROR',
+        detail: e.detail,
+      }),
+    )
+  }
+}
+
+function strategyPlugin(): Plugin {
+  return {
+    name: 'openai-strategy-chart',
+    configureServer(server) {
+      server.middlewares.use((req, res, next) => {
+        const path = req.url?.split('?')[0]
+        if (path !== '/api/strategy/chart') return next()
+        void serveStrategyChart(req, res)
+      })
+    },
+    configurePreviewServer(server) {
+      server.middlewares.use((req, res, next) => {
+        const path = req.url?.split('?')[0]
+        if (path !== '/api/strategy/chart') return next()
+        void serveStrategyChart(req, res)
+      })
+    },
+  }
+}
+
 export default defineConfig({
-  plugins: [react(), brokerLogoPlugin()],
+  plugins: [react(), brokerLogoPlugin(), strategyPlugin()],
   server: {
     host: '127.0.0.1',
     port: 5173,
