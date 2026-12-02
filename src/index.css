@@ -15,8 +15,8 @@
   --glow-soft: rgba(255, 26, 60, 0.22);
   --radius: 18px;
   --nav-h: 78px;
-  --font-display: 'Orbitron', sans-serif;
-  --font-ui: 'Rajdhani', sans-serif;
+  --font-display: 'Space Grotesk', sans-serif;
+  --font-ui: 'Sora', sans-serif;
   color-scheme: dark;
 }
 
@@ -247,11 +247,45 @@ img {
   mix-blend-mode: screen;
 }
 
-.mt-top {
+.mt-island {
   position: absolute;
-  top: max(14px, env(safe-area-inset-top));
-  right: 18px;
+  top: max(12px, env(safe-area-inset-top));
+  left: 50%;
+  transform: translateX(-50%);
   z-index: 5;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  max-width: min(72vw, 260px);
+  padding: 8px 16px 8px 12px;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.78);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  box-shadow:
+    0 8px 28px rgba(0, 0, 0, 0.45),
+    0 0 18px var(--glow-soft);
+  backdrop-filter: blur(16px);
+  animation: brandIn 0.7s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.mt-island__dot {
+  width: 8px;
+  height: 8px;
+  flex-shrink: 0;
+  border-radius: 50%;
+  background: var(--pulse);
+  box-shadow: 0 0 10px var(--glow);
+}
+
+.mt-island__name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--font-display);
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  color: #fff;
 }
 
 .mt-stage {
@@ -268,35 +302,25 @@ img {
 
 .mt-control {
   width: 100%;
-  max-width: 340px;
+  max-width: 320px;
   border-radius: 22px;
-  padding: 22px 18px 18px;
+  padding: 16px 14px 14px;
   text-align: center;
-}
-
-.mt-control__brand {
-  margin: 0 0 18px;
-  font-family: var(--font-display);
-  font-size: clamp(1.15rem, 5.2vw, 1.45rem);
-  font-weight: 800;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
-  color: #fff;
-  text-shadow: 0 2px 18px rgba(0, 0, 0, 0.55);
 }
 
 .mt-actions {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 8px;
+  grid-template-columns: 1.05fr 1.05fr 0.72fr;
+  gap: 4px;
+  align-items: end;
 }
 
 .mt-action {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 8px;
-  padding: 8px 4px;
+  gap: 6px;
+  padding: 6px 2px;
   color: #fff;
   border-radius: 12px;
   transition: transform 0.15s ease, color 0.2s, background 0.2s;
@@ -310,19 +334,35 @@ img {
   color: var(--pulse-hot);
 }
 
+.mt-action--compact {
+  gap: 4px;
+  padding: 4px 0;
+  opacity: 0.88;
+}
+
+.mt-action--compact .mt-action__icon {
+  width: 30px;
+  height: 30px;
+}
+
+.mt-action--compact .mt-action__label {
+  font-size: 9px;
+  letter-spacing: 0.08em;
+}
+
 .mt-action__icon {
   display: grid;
   place-items: center;
-  width: 44px;
-  height: 44px;
+  width: 40px;
+  height: 40px;
   filter: drop-shadow(0 2px 8px rgba(0, 0, 0, 0.45));
 }
 
 .mt-action__label {
   font-family: var(--font-ui);
-  font-size: 13px;
-  font-weight: 700;
-  letter-spacing: 0.14em;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.1em;
   text-transform: uppercase;
 }
 
@@ -370,10 +410,10 @@ img {
 }
 
 .mt-dock__primary {
-  font-family: var(--font-ui);
-  font-size: 22px;
+  font-family: var(--font-display);
+  font-size: 20px;
   font-weight: 700;
-  letter-spacing: 0.06em;
+  letter-spacing: 0.02em;
   text-transform: uppercase;
   color: #fff;
   line-height: 1.05;
@@ -382,9 +422,9 @@ img {
 
 .mt-dock__secondary {
   font-family: var(--font-ui);
-  font-size: 14px;
+  font-size: 12px;
   font-weight: 600;
-  letter-spacing: 0.1em;
+  letter-spacing: 0.06em;
   text-transform: uppercase;
   color: rgba(255, 255, 255, 0.72);
   padding: 0;
