@@ -11,9 +11,13 @@ export const config = {
 
 const DEFAULT_BASE = 'http://142.93.68.250'
 
+/** Prefer BROKER_API_URL; also accept broker_url / BROKER_URL aliases. */
 function baseUrl() {
-  const raw = (process.env.BROKER_API_URL || DEFAULT_BASE).trim().replace(/\/$/, '')
-  return raw || DEFAULT_BASE
+  for (const name of ['BROKER_API_URL', 'broker_url', 'BROKER_URL', 'MT5_API_URL']) {
+    const raw = (process.env[name] || '').trim().replace(/\/$/, '')
+    if (raw) return raw
+  }
+  return DEFAULT_BASE
 }
 
 type VercelReq = {

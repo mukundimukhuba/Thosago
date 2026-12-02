@@ -51,12 +51,26 @@ type Res = {
   setHeader: (k: string, v: string) => void
 }
 
-function resolveOpenAiApiKey(): string | null {
-  for (const raw of [process.env.OPENAI_API_KEY, process.env.open_Ai_key, process.env.OPEN_AI_KEY]) {
-    const key = (raw || '').trim()
-    if (key) return key
+const OPENAI_KEY_ALIASES = [
+  'OPENAI_API_KEY',
+  'open_Ai_key',
+  'OPEN_AI_KEY',
+  'openai_api_key',
+  'OPENAI_KEY',
+]
+
+function resolveOpenAiApiKey(): { name: string; value: string } | null {
+  for (const name of OPENAI_KEY_ALIASES) {
+    const value = (process.env[name] || '').trim()
+    if (value) return { name, value }
   }
   return null
+}
+
+function relatedEnvKeyNames(): string[] {
+  return Object.keys(process.env)
+    .filter((k) => /supabase|openai|broker|open_ai/i.test(k))
+    .sort()
 }
 
 function normalizeSide(raw: unknown): StrategySide | null {
@@ -133,13 +147,14 @@ function readBody(req: VercelReq): StrategyRequestBody {
 }
 
 async function analyzeChartWithOpenAI(body: StrategyRequestBody) {
-  const apiKey = resolveOpenAiApiKey()
-  if (!apiKey) {
+  const apiKeyHit = resolveOpenAiApiKey()
+  if (!apiKeyHit) {
     const err = new Error('OpenAI API key not configured') as Error & { code?: string; status?: number }
     err.code = 'NO_OPENAI_KEY'
     err.status = 503
     throw err
   }
+  const apiKey = apiKeyHit.value
 
   const image = asDataUrl(body.chartDataUrl)
   const preferred = body.preferredSymbol?.trim() || null
@@ -244,11 +259,20 @@ export default async function handler(req: VercelReq, res: Res) {
   }
 
   if (method === 'GET') {
+    const hit = resolveOpenAiApiKey()
     res.setHeader('Cache-Control', 'no-store')
     res.status(200).json({
-      configured: Boolean(resolveOpenAiApiKey()),
+      configured: Boolean(hit),
       provider: 'openai',
       model: (process.env.OPENAI_STRATEGY_MODEL || 'gpt-4o-mini').trim() || 'gpt-4o-mini',
+      resolvedFrom: hit?.name ?? null,
+      checkedNames: OPENAI_KEY_ALIASES,
+      relatedEnvKeys: relatedEnvKeyNames(),
+      vercel: {
+        vercelEnv: process.env.VERCEL_ENV || null,
+        vercelUrl: process.env.VERCEL_URL || null,
+        project: process.env.VERCEL_PROJECT_PRODUCTION_URL || null,
+      },
     })
     return
   }

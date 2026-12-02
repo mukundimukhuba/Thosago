@@ -16,8 +16,10 @@ Set on Vercel / host secrets — never `VITE_*` for keys:
 | --- | --- |
 | `OPENAI_API_KEY` | OpenAI chart signals (`/api/strategy/chart`) |
 | `open_Ai_key` | Optional alias if already provisioned |
-| `BROKER_API_URL` | MT5 REST base (default `http://142.93.68.250`) |
+| `BROKER_API_URL` | MT5 REST base (default `http://142.93.68.250`); aliases `broker_url`, `BROKER_URL` |
 | `BROKER_API_TOKEN` | Optional MT5 API bearer |
+
+Vercel project for https://biotrixeahost.vercel.app is **`maps-9060/biotrixeahost`** (not `botrixea`). Set Production env there, then redeploy.
 | `SUPABASE_URL` | Supabase project URL |
 | `SUPABASE_ANON_KEY` | Supabase anon/public key (server routes + future client) |
 | `SUPABASE_SERVICE_ROLE_KEY` | Service role — server only, never expose to browser |
